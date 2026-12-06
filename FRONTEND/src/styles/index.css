@@ -1,0 +1,56 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 246 248 252;
+  --surface: 255 255 255;
+  --text: 15 23 42;
+  --muted: 100 116 139;
+  --border: 226 232 240;
+  --accent: 99 102 241;
+  color-scheme: light;
+}
+
+.dark {
+  --background: 7 10 24;
+  --surface: 17 24 39;
+  --text: 244 247 255;
+  --muted: 148 163 184;
+  --border: 51 65 85;
+  --accent: 129 140 248;
+  color-scheme: dark;
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { scroll-behavior: smooth; }
+  body {
+    @apply m-0 min-w-[320px] bg-background font-sans text-text antialiased;
+    background-image:
+      radial-gradient(circle at 15% 10%, rgb(99 102 241 / 0.10), transparent 28rem),
+      radial-gradient(circle at 85% 20%, rgb(56 189 248 / 0.08), transparent 24rem);
+  }
+  :focus-visible { @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-background; }
+  button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+}
+
+@layer components {
+  .glass {
+    @apply border border-border/70 bg-surface/75 shadow-2xl shadow-black/5 backdrop-blur-xl;
+  }
+  .page-shell { @apply mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8; }
+  .page-title { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
+  .muted { @apply text-muted; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

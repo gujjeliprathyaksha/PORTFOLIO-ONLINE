@@ -1,110 +1,178 @@
 # Implementation Status
 
-## Phase B-0: Repository, configuration, and base server
+## Phase F-0
 
-- [x] Separate Express app and HTTP server
-- [x] Environment loading and required-variable validation
-- [x] Shared success, async, and error utilities
-- [x] Central error and not-found handlers
-- [x] `/api/health` endpoint with process and MongoDB state
-- [x] Supertest foundation tests
+- Status: Complete
+- Scope: Vite project setup, design system, routing, shared HTTP mock service, and initial placeholder routes.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (4 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Started and route responses verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-1: Authentication and admin accounts
+## Phase F-1
 
-- [x] Seed-only first superadmin; no public registration
-- [x] Login, lockout, refresh rotation/reuse detection, logout, and access-token checks
-- [x] Password reset, password change, and temporary-password enforcement
-- [x] Admin role/status management, request validation, and rate limits
-- [x] Activity logging and authentication integration tests
+- Status: Complete
+- Scope: In-memory admin authentication, silent refresh interceptor, protected and role routes, password flows, responsive admin shell, dashboard, coming-soon modules, and superadmin accounts management.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (4 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and admin routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-2: Settings, translations, profile, skills, and snapshots
+## Phase F-2
 
-- [x] Reusable CRUD factory with visibility and reorder handlers
-- [x] Profile and settings singleton endpoints with safe public projections
-- [x] Validated, sanitized translation merge endpoints
-- [x] Skill public/admin routes with hidden-item filtering
-- [x] Version snapshots with per-document history capped at 20
-- [x] Content integration tests
+- Status: Complete
+- Scope: Persistent language engine, settings and theme contexts, first-time language selection, voice-enabled welcome page, public About and Skills sections, and admin Profile, Skills, Settings, and Translations pages.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (9 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-2 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-3: Uploads, projects, and GitHub integration
+## Phase F-3
 
-- [x] Cloudinary uploads with MIME/signature checks and size limits
-- [x] Asset deletion and best-effort replacement/deletion cleanup
-- [x] Project CRUD, immutable unique slugs, public search/detail, and visibility
-- [x] GitHub repositories/profile endpoints with cache and stale fallback
-- [x] B-3 integration and service tests
+- Status: Complete
+- Scope: Project explorer and detail screens, featured portfolio cards, GitHub profile and repository section, multipart upload component, profile photo uploader, and admin project list/form screens.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (13 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-3 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-4: Education, certificates, and achievements
+## Phase F-4
 
-- [x] Education CRUD with year validation and timeline ordering
-- [x] Certificate CRUD with date validation, search, and optional assets
-- [x] Achievement CRUD with type filtering and date ordering
-- [x] Public visibility filtering, version snapshots, and asset cleanup hooks
-- [x] B-4 integration and validation tests
+- Status: Complete
+- Scope: Public Education timeline, Certificate gallery and preview modal, Achievement timeline and filters, plus admin managers for Education, Certificates, and Achievements.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (17 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-4 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-5: Career journey and experience
+## Phase F-5
 
-- [x] Career milestone CRUD, progress/target-date validation, and type filter
-- [x] Experience CRUD with current-position and date-range rules
-- [x] Public visibility filtering and timeline sorting
-- [x] B-5 integration and validation tests
+- Status: Complete
+- Scope: Public career journey lanes and timeline, public experience timeline/cards, and admin CRUD managers for career milestones and experience.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (20 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-5 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-6: Resume and blog
+## Phase F-6
 
-- [x] Resume version upload, activation, active-delete protection, and public metadata
-- [x] PDF generator with saved portfolio data, templates, and contact visibility
-- [x] Blog CRUD, publishing controls, search/filter, related posts, and reading time
-- [x] B-6 integration and PDF response tests
+- Status: Complete
+- Scope: Public resume preview/download and generated English-only PDF preview, admin resume versions, blog list/detail pages, and admin blog drafting/publishing.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (24 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-6 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-7: Contact and notifications
+## Phase F-7
 
-- [x] Validated public contact submission with HTML stripping, honeypot, and IP rate limit
-- [x] Message inbox with filters, pagination, explicit status updates, and plain-text replies
-- [x] Notification creation, listing, unread count, and read-state endpoints
-- [x] Owner email notification with honest reply-delivery error handling
-- [x] B-7 integration tests and environment guidance
+- Status: Complete
+- Scope: Public contact form with honeypot and 201-only success, admin inbox filtering/detail/status/reply/delete, and dashboard message counts.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (29 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-7 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-8: Real-time notifications
+## Phase F-8
 
-- [x] Socket.IO HTTP server integration with matching CORS settings
-- [x] Access-token authenticated admin connections and room membership
-- [x] Live notification, unread-count, and new-message events
-- [x] Socket authentication and contact-event integration tests
+- Status: Complete
+- Scope: Authenticated Socket.IO context, notification REST fallback polling, bell badge/dropdown, notifications history page, dashboard message refresh events, and listener cleanup.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (31 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-8 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-9: AI features with Google Gemini
+## Phase F-9
 
-- [x] Gemini REST provider with server-only key, configured model, and request timeout
-- [x] Cached visible portfolio context and multilingual assistant/project endpoints
-- [x] Validated JSON career guidance and admin-only non-persisting draft assistant
-- [x] AI knowledge CRUD and public request rate limiting
-- [x] Mocked provider, safety, and endpoint integration tests
+- Status: Complete
+- Scope: Public AI assistant widget, project explainers, career guidance, reusable admin draft panel, admin AI knowledge CRUD, and AI settings fields.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (35 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-9 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-10: Analytics, content history, and activity logs
+## Phase F-10
 
-- [x] Privacy-conscious analytics events, server-side contact/chat tracking, and retention
-- [x] Admin aggregate summaries and zero-filled daily/monthly time series
-- [x] Registered-model version list, detail, compare, and safe restore APIs
-- [x] Paginated/filterable admin activity log API
-- [x] B-10 analytics and admin data integration tests
+- Status: Complete
+- Scope: Safe interactive terminal, lazy public-data command cache, command history/tab completion, language-aware voice navigation, Speech Recognition fallback, and voice reply settings.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (39 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-10 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-11: Security, Swagger, caching, and quality gates
+## Phase F-11
 
-- [x] Strict CORS allow-list, global rate limit, body-size errors, and production-safe error envelopes
-- [x] Automated unauthenticated route audit for every `/api/admin` endpoint
-- [x] Swagger UI with a hand-written OpenAPI inventory checked against the API contract
-- [x] Optional Redis cache with bounded in-memory fallback and write invalidation
-- [x] Coverage threshold, ESLint, production dependency audit, and pull-request CI
-- [x] Complete collection/index, environment, and local backend setup documentation
+- Status: Complete
+- Scope: Silent public analytics tracking, Recharts analytics dashboard, real dashboard overview counts, content version comparison/restore, activity logs, and admin History buttons.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: enabled through `VITE_USE_MOCK=true`
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (43 tests)
+  - `npm run build`: Passed
+  - Vite dev server: Running and F-11 routes verified
+  - Chrome headless rendering: Verified at 1440x900, 768x1024, and 390x844
 
-## Phase B-12: Render and MongoDB Atlas deployment
+## Phase F-12
 
-- [x] Added the Atlas/Render deployment guide and production verification checklist
-- [x] Verified production refresh cookies use `SameSite=None; Secure` behind the trusted proxy
-- [x] Seeded superadmins are required to change the initial password at first login
-- [ ] Atlas cluster and Render web service provisioned and deployed
-- [ ] Production health, auth, public list, image upload, contact, Socket.IO, AI, and resume PDF checks
-
-Production verification is **pending**: no deployed Render URL or Vercel origin
-has been provided, and no production requests have been made. Do not treat
-Phase B-12 acceptance as complete until the checklist in `DEPLOYMENT.md` has
-been run against the live service and actual results recorded here.
+- Status: Implementation complete; production deployment and production verification blocked
+- Scope: PWA manifest, icons, offline page, public API NetworkFirst caching, admin/offline denylist, install prompt hook/UI, route-level SEO/static tags, admin noindex tags, modal focus trapping/Escape handling, lazy images, CI workflow, Vercel rewrite config, and coverage tooling.
+- API contract: `docs/API_CONTRACT.md`
+- Mock mode: development mock remains configurable by `VITE_USE_MOCK=true`; production env template sets `VITE_USE_MOCK=false`.
+- Validation:
+  - `npm run lint`: Passed
+  - `npm run test`: Passed (44 tests)
+  - `npm run test:coverage`: Passed; utils coverage 89.9 percent, service coverage 41.57 percent, context coverage 25.4 percent
+  - `npm run build`: Passed
+  - PWA build: vite-plugin-pwa 2.0.0 generated manifest, service worker, precache, offline page, and 192/512/maskable icons
+  - Preview server: Running and public/admin routes verified at `http://127.0.0.1:4173`
+  - Lighthouse: Accessibility score 100 on the `/language` preview route
+  - Chrome headless viewport checks: Verified at 1440x900, 768x1024, and 390x844
+- Deployment:
+  - `frontend/vercel.json`, CI workflow, and Vercel environment guidance are present.
+  - No Vercel account login or backend Render URL was available in this environment.
+  - Temporary anonymous Vercel deployment was attempted but failed locally with Windows symlink `EPERM` errors.
+  - No final Vercel URL was created, so backend CORS/CLIENT_URL redeployment and production-site verification remain pending.
