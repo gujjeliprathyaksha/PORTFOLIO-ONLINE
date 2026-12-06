@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 const activityLogSchema = new mongoose.Schema({
+  workspaceId: { type: String, required: true, default: 'single-owner', index: true },
   actor: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Admin',

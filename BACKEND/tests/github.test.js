@@ -8,17 +8,36 @@ const request = require('supertest');
 const app = require('../app');
 const Settings = require('../models/Settings');
 const githubService = require('../services/githubService');
+const Admin = require('../models/Admin');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const env = require('../config/env');
+const GithubConnection = require('../models/GithubConnection');
+const Project = require('../models/Project');
 
 let mongo;
+let authorization;
 const originalFetch = global.fetch;
 
 beforeAll(async () => {
   mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(mongo.getUri());
+  const admin = await Admin.create({
+    name: 'GitHub Admin',
+    email: 'github-admin@example.com',
+    passwordHash: await bcrypt.hash('ValidPassword123', 4),
+    role: 'superadmin',
+  });
+  authorization = `Bearer ${jwt.sign(
+    { sub: admin.id, role: admin.role },
+    env.jwtAccessSecret,
+  )}`;
 }, 120000);
 
 beforeEach(async () => {
   await Settings.deleteMany({});
+  await GithubConnection.deleteMany({});
+  await Project.deleteMany({});
   await Settings.create({ githubUsername: 'portfolio-user' });
   githubService.clearCache();
   global.fetch = jest.fn();
@@ -78,13 +97,14 @@ describe('GitHub integration', () => {
     }]);
     expect(global.fetch).toHaveBeenCalledWith(
       'https://api.github.com/users/portfolio-user/repos?per_page=100&sort=updated',
-      {
+      expect.objectContaining({
         headers: {
           Accept: 'application/vnd.github+json',
           'User-Agent': 'portfolio-online-backend',
           Authorization: 'Bearer test-github-token',
         },
-      },
+        signal: expect.any(AbortSignal),
+      }),
     );
 
     const includeForks = await request(app).get('/api/github/repos?includeForks=true');
@@ -149,5 +169,140 @@ describe('GitHub integration', () => {
     });
     await request(app).get('/api/github/profile');
     expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('owner connection status and selection never expose the server token', async () => {
+    const unauthorized = await request(app).get('/api/admin/github/connection');
+    expect(unauthorized.status).toBe(401);
+
+    const configure = await request(app)
+      .put('/api/admin/github/connection')
+      .set('Authorization', authorization)
+      .send({ username: 'portfolio-user' });
+    expect(configure.status).toBe(200);
+    expect(configure.body.data).not.toHaveProperty('accessToken');
+    expect(configure.body.data).not.toHaveProperty('token');
+    expect(configure.body.data.username).toBe('portfolio-user');
+
+    const selection = await request(app)
+      .put('/api/admin/github/repos/selection')
+      .set('Authorization', authorization)
+      .send({ repositories: ['portfolio', 'portfolio'] });
+    expect(selection.status).toBe(200);
+    expect(selection.body.data.selectedRepositories).toEqual(['portfolio']);
+
+    const status = await request(app)
+      .get('/api/admin/github/connection')
+      .set('Authorization', authorization);
+    expect(status.status).toBe(200);
+    expect(status.body.data.provider).toBe('github');
+  });
+
+  test('manual refresh and README preview use official API and record sync status', async () => {
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: { get: () => null },
+        json: async () => [{
+          name: 'portfolio',
+          description: 'Portfolio app',
+          language: 'JavaScript',
+          stargazers_count: 7,
+          forks_count: 2,
+          html_url: 'https://github.com/portfolio-user/portfolio',
+          updated_at: '2025-01-01T00:00:00Z',
+          topics: ['portfolio'],
+          fork: false,
+          default_branch: 'main',
+        }],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: { get: () => null },
+        json: async () => ({
+          name: 'README.md',
+          content: Buffer.from('# Portfolio\n\nOfficial README preview').toString('base64'),
+        }),
+      });
+
+    const refreshed = await request(app)
+      .post('/api/admin/github/refresh')
+      .set('Authorization', authorization);
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.data.items).toHaveLength(1);
+
+    const readme = await request(app)
+      .get('/api/github/repos/portfolio-user/portfolio/readme-preview');
+    expect(readme.status).toBe(200);
+    expect(readme.body.data.preview).toContain('# Portfolio');
+
+    const status = await GithubConnection.findOne({ singletonKey: 'github' });
+    expect(status.status).toBe('connected');
+    expect(status.lastSyncAt).toBeInstanceOf(Date);
+  });
+
+  test('rate-limit and timeout states map to stable provider errors', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      headers: {
+        get: (name) => name === 'x-ratelimit-remaining'
+          ? '0'
+          : name === 'x-ratelimit-reset'
+            ? String(Math.floor(Date.now() / 1000) + 60)
+            : null,
+      },
+    });
+    const rateLimited = await request(app)
+      .get('/api/admin/github/repos')
+      .set('Authorization', authorization);
+    expect(rateLimited.status).toBe(429);
+    expect(rateLimited.body.error.code).toBe('GITHUB_RATE_LIMITED');
+
+    global.fetch.mockRejectedValueOnce(Object.assign(
+      new Error('aborted'),
+      { name: 'AbortError' },
+    ));
+    const timeout = await request(app).get('/api/github/profile');
+    expect([502, 503, 504]).toContain(timeout.status);
+  });
+
+  test('import creates a project once and workspace selectors are rejected', async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      headers: { get: () => null },
+      json: async () => [{
+        name: 'portfolio',
+        description: 'Portfolio app',
+        language: 'TypeScript',
+        stargazers_count: 12,
+        forks_count: 3,
+        html_url: 'https://github.com/portfolio-user/portfolio',
+        updated_at: '2025-01-01T00:00:00Z',
+        topics: ['typescript'],
+        fork: false,
+      }],
+    });
+
+    const imported = await request(app)
+      .post('/api/admin/github/repos/portfolio/import')
+      .set('Authorization', authorization);
+    expect(imported.status).toBe(201);
+    expect(imported.body.data.item.githubUrl).toBe(
+      'https://github.com/portfolio-user/portfolio',
+    );
+
+    const duplicate = await request(app)
+      .post('/api/admin/github/repos/portfolio/import')
+      .set('Authorization', authorization);
+    expect(duplicate.status).toBe(200);
+    expect(duplicate.body.data.imported).toBe(false);
+
+    const tenantLeak = await request(app)
+      .get('/api/admin/github/connection')
+      .set('Authorization', authorization)
+      .set('x-tenant-id', 'another-tenant');
+    expect(tenantLeak.status).toBe(400);
+    expect(tenantLeak.body.error.code).toBe('WORKSPACE_SELECTOR_NOT_ALLOWED');
   });
 });

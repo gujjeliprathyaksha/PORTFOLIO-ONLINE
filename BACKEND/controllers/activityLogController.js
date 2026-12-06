@@ -12,7 +12,7 @@ function dateBound(value, endOfDay = false) {
 
 async function list(req, res) {
   const { actor, action, from, to, page, limit } = req.query;
-  const filter = {};
+  const filter = { workspaceId: 'single-owner' };
   if (actor) filter.actor = actor;
   if (action) filter.action = action;
   if (from || to) {

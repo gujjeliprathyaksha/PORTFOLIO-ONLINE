@@ -361,6 +361,58 @@ describe('content modules and reusable CRUD', () => {
       .toBe(404);
   });
 
+  test('project publication and public DTO allowlist hide drafts and private asset metadata', async () => {
+    const draft = await request(app)
+      .post('/api/admin/projects')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        title: { en: 'Draft Project' },
+        category: 'web',
+        status: 'in-progress',
+        publicationStatus: 'draft',
+        isVisible: true,
+      });
+    expect(draft.status).toBe(201);
+    expect(draft.body.data.item.publicationStatus).toBe('draft');
+
+    expect((await request(app).get('/api/projects')).body.data.items).toHaveLength(0);
+
+    const unsafe = await request(app)
+      .post('/api/admin/projects')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        title: { en: 'Unsafe URL Project' },
+        category: 'web',
+        status: 'completed',
+        githubUrl: 'javascript:alert(1)',
+      });
+    expect(unsafe.status).toBe(400);
+
+    const published = await request(app)
+      .patch(`/api/admin/projects/${draft.body.data.item._id}/publication`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ publicationStatus: 'published' });
+    expect(published.status).toBe(200);
+    expect(published.body.data.item.publishedAt).toBeTruthy();
+
+    const publicList = await request(app).get('/api/projects');
+    expect(publicList.status).toBe(200);
+    expect(publicList.body.data.items).toHaveLength(1);
+    expect(publicList.body.data.items[0]).not.toHaveProperty('publicationStatus');
+    expect(publicList.body.data.items[0]).not.toHaveProperty('isVisible');
+
+    const publicDetail = await request(app).get('/api/projects/draft-project');
+    expect(publicDetail.status).toBe(200);
+    expect(publicDetail.body.data.item).not.toHaveProperty('publicationStatus');
+    expect(publicDetail.body.data.item).not.toHaveProperty('isVisible');
+
+    const tenantLeak = await request(app)
+      .get('/api/admin/projects')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('x-tenant-id', 'other');
+    expect(tenantLeak.status).toBe(400);
+  });
+
   test('project admin CRUD supports update, reorder, visibility, and deletion', async () => {
     const first = await createProject();
     const second = await createProject({ title: { en: 'Second project' } });

@@ -48,6 +48,14 @@ const profileSchema = new mongoose.Schema({
   showPhone: { type: Boolean, default: false },
   photo: { type: assetSchema, default: null },
   socialLinks: { type: [socialLinkSchema], default: [] },
+  isDiscoverable: { type: Boolean, default: true },
+  isFeatured: { type: Boolean, default: false },
+  seo: {
+    title: { type: languageTextSchema, default: undefined },
+    description: { type: languageTextSchema, default: undefined },
+    keywords: { type: [String], default: [] },
+    ogImage: { type: assetSchema, default: null },
+  },
 }, {
   timestamps: true,
 });

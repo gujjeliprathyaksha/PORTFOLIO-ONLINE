@@ -22,3 +22,24 @@ The backend is an Express 4 application separated from its HTTP server:
 All route responses follow [`API_CONTRACT.md`](./API_CONTRACT.md). The health
 route is the foundation-level endpoint; feature routes should be mounted under
 `/api` and use the shared response and error helpers.
+
+## Ownership and workspace boundary
+
+The current architecture is a single-owner portfolio deployment. It is not a
+multi-tenant workspace system:
+
+- Owner/admin identity comes from the authenticated session.
+- A server-fixed `single-owner` context is attached by
+  `BACKEND/middleware/workspaceContext.js`.
+- Client-supplied tenant/workspace/owner selectors are rejected.
+- MongoDB models have no tenant/workspace/owner foreign key.
+- Public collections and cache keys are shared by the deployment because only
+  one portfolio owner exists.
+- `/api/admin/*` routes authorize an active admin and password state; ordinary
+  admin and super-admin roles share owner routes, while account creation/status
+  routes require `superadmin`.
+- Socket.IO authenticates the access token and joins active admins to the
+  shared `admins` room. There are no client-provided workspace rooms.
+
+No migration or tenant column is safe or required until the product explicitly
+approves multi-workspace tenancy and a tenant migration plan.

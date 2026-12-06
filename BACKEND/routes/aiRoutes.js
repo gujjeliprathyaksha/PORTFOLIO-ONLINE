@@ -3,12 +3,17 @@ const asyncHandler = require('../utils/asyncHandler');
 const crudFactory = require('../utils/crudFactory');
 const authenticate = require('../middleware/authenticate');
 const requirePasswordChange = require('../middleware/requirePasswordChange');
+const authorize = require('../middleware/authorize');
 const aiRateLimiter = require('../middleware/aiRateLimiter');
 const validate = require('../middleware/validate');
 const AIKnowledge = require('../models/AIKnowledge');
 const aiKnowledgeService = require('../services/aiKnowledgeService');
 const { schemas } = require('../validators/aiValidators');
 const aiController = require('../controllers/aiController');
+const aiUsageController = require('../controllers/aiUsageController');
+const aiOperations = require('../services/ai/operations');
+const { aiWorkspaceQuota } = require('../middleware/aiWorkspaceQuota');
+const Joi = require('joi');
 
 const publicRouter = express.Router();
 publicRouter.post(
@@ -40,6 +45,39 @@ const knowledge = crudFactory({
 
 const adminRouter = express.Router();
 adminRouter.use(authenticate, requirePasswordChange);
+adminRouter.get(
+  '/usage',
+  authorize('superadmin'),
+  asyncHandler(aiUsageController.getUsage),
+);
+adminRouter.post(
+  '/operation',
+  aiWorkspaceQuota,
+  validate({
+    body: Joi.object({
+      operation: Joi.string().valid(
+        'about',
+        'project_description',
+        'readme',
+        'resume_review',
+        'career_roadmap',
+        'skill_gap',
+        'interview_prep',
+        'mock_interview',
+        'cover_letter',
+        'job_description',
+        'application_assistance',
+        'linkedin_post',
+      ).required(),
+      input: Joi.object().required(),
+    }).required(),
+  }),
+  asyncHandler(async (req, res) => {
+    const result = await aiOperations.generateOperation(req.body.operation, req.body.input);
+    const { sendSuccess } = require('../utils/response');
+    return sendSuccess(res, result);
+  }),
+);
 adminRouter.post(
   '/draft',
   validate(schemas.adminDraft),

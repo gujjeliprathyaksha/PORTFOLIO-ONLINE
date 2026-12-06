@@ -26,6 +26,7 @@ const Skill = require('../models/Skill');
 const Blog = require('../models/Blog');
 const provider = require('../services/ai/provider');
 const portfolioContextService = require('../services/portfolioContextService');
+const { resetAiWorkspaceQuota } = require('../middleware/aiWorkspaceQuota');
 const aiRateLimiter = require('../middleware/aiRateLimiter');
 const tokenService = require('../services/tokenService');
 
@@ -59,6 +60,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   aiRateLimiter.resetKey(testIp);
+  resetAiWorkspaceQuota();
   portfolioContextService.clearCache();
   await Promise.all([
     AIKnowledge.deleteMany({}),
@@ -302,6 +304,144 @@ describe('Gemini AI features', () => {
     } finally {
       process.env.GEMINI_API_KEY = previousKey;
     }
+  });
+
+  test('reusable AI operation validates input, never saves, and rejects tenant selectors', async () => {
+    fetchMock.mockResolvedValueOnce(geminiResponse('A reviewed project draft.'));
+    const response = await request(app)
+      .post('/api/admin/ai/operation')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        operation: 'project_description',
+        input: {
+          name: 'Portfolio API',
+          facts: ['Built with Express'],
+          language: 'en',
+        },
+      });
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({
+      operation: 'project_description',
+      draft: 'A reviewed project draft.',
+      saved: false,
+    });
+
+    const invalid = await request(app)
+      .post('/api/admin/ai/operation')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        operation: 'project_description',
+        input: {
+          name: 'Missing Facts',
+          facts: [],
+          language: 'en',
+        },
+      });
+    expect(invalid.status).toBe(400);
+
+    const tenantLeak = await request(app)
+      .post('/api/admin/ai/operation')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('x-tenant-id', 'other-workspace')
+      .send({
+        operation: 'about',
+        input: {
+          facts: ['Built a portfolio'],
+          language: 'en',
+        },
+      });
+    expect(tenantLeak.status).toBe(400);
+  });
+
+  test('AI usage monitoring is superadmin-only and logs access', async () => {
+    const operation = await request(app)
+      .post('/api/admin/ai/operation')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        operation: 'about',
+        input: { facts: ['Built a portfolio'], language: 'en' },
+      });
+    expect(operation.status).toBe(200);
+
+    const response = await request(app)
+      .get('/api/admin/ai/usage')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(response.status).toBe(200);
+    expect(response.body.data.usage).toEqual(expect.objectContaining({
+      limit: 20,
+      windowMs: 60 * 60 * 1000,
+      items: [expect.objectContaining({
+        adminId: admin.id,
+        count: 1,
+        remaining: 19,
+        resetAt: expect.any(String),
+      })],
+    }));
+    expect(response.body.data.usage.items[0]).not.toHaveProperty('email');
+    expect(response.body.data.usage.items[0]).not.toHaveProperty('ip');
+    expect(await ActivityLog.countDocuments({
+      actor: admin._id,
+      action: 'ai_usage_viewed',
+    })).toBe(1);
+
+    const regularAdmin = await Admin.create({
+      name: 'Regular Admin',
+      email: 'regular-admin@example.com',
+      passwordHash: await bcrypt.hash('ValidPassword123', 4),
+      role: 'admin',
+    });
+    const denied = await request(app)
+      .get('/api/admin/ai/usage')
+      .set('Authorization', `Bearer ${tokenService.signAccessToken(regularAdmin)}`);
+    expect(denied.status).toBe(403);
+    expect(denied.body.error.code).toBe('FORBIDDEN');
+  });
+
+  test('reusable AI operation enforces quotas and handles provider failures', async () => {
+    for (let count = 0; count < 20; count += 1) {
+      const ok = await request(app)
+        .post('/api/admin/ai/operation')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({
+          operation: 'about',
+          input: { facts: ['Built a portfolio'], language: 'en' },
+        });
+      expect(ok.status).toBe(200);
+    }
+
+    const quota = await request(app)
+      .post('/api/admin/ai/operation')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        operation: 'about',
+        input: { facts: ['Built a portfolio'], language: 'en' },
+      });
+    expect(quota.status).toBe(429);
+    expect(quota.body.error.code).toBe('AI_QUOTA_EXCEEDED');
+
+    resetAiWorkspaceQuota();
+    jest.spyOn(provider, 'generate').mockResolvedValueOnce({});
+    const malformed = await request(app)
+      .post('/api/admin/ai/operation')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        operation: 'about',
+        input: { facts: ['Built a portfolio'], language: 'en' },
+      });
+    expect(malformed.status).toBe(502);
+    expect(malformed.body.error.code).toBe('AI_BAD_RESPONSE');
+
+    resetAiWorkspaceQuota();
+    jest.spyOn(provider, 'generate').mockRejectedValueOnce(new Error('Gemini request timed out'));
+    const timeout = await request(app)
+      .post('/api/admin/ai/operation')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        operation: 'about',
+        input: { facts: ['Built a portfolio'], language: 'en' },
+      });
+    expect(timeout.status).toBe(504);
+    expect(timeout.body.error.code).toBe('AI_TIMEOUT');
   });
 
   test('admin draft returns sanitized text and never writes content', async () => {

@@ -39,6 +39,23 @@ receive CORS permission headers.
 enabled outside production and disabled in production; set it to `true` only
 when the deployment should expose the docs.
 
+## Frontend build configuration
+
+The Vite frontend reads `VITE_API_BASE_URL`, `VITE_SOCKET_URL`, and
+`VITE_USE_MOCK` at build time. For a production deployment, configure these in
+the frontend host's build environment and rebuild after changing them:
+
+```text
+VITE_API_BASE_URL=https://<api-host>/api
+VITE_SOCKET_URL=https://<api-host>
+VITE_USE_MOCK=false
+```
+
+`VITE_USE_MOCK=true` selects the sample-data adapter instead of the backend.
+The localhost URLs in `FRONTEND/.env.example` are for local development only.
+All `VITE_` values are included in browser-visible code; never place secrets in
+them. Set the backend `CORS_ORIGINS` to the exact HTTPS frontend origin.
+
 ## Optional Redis
 
 `REDIS_URL` is optional. When unset, the API uses a bounded in-memory cache.

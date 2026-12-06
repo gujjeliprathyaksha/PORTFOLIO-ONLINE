@@ -5,7 +5,7 @@ const notificationService = require('../services/notificationService');
 
 async function listNotifications(req, res) {
   const { page, limit, isRead } = req.query;
-  const filter = {};
+  const filter = { workspaceId: 'single-owner' };
   if (typeof isRead === 'boolean') filter.isRead = isRead;
 
   const [items, total] = await Promise.all([
@@ -22,13 +22,16 @@ async function listNotifications(req, res) {
 }
 
 async function unreadCount(_req, res) {
-  const count = await Notification.countDocuments({ isRead: false });
+  const count = await Notification.countDocuments({
+    workspaceId: 'single-owner',
+    isRead: false,
+  });
   return sendSuccess(res, { count });
 }
 
 async function markNotificationRead(req, res) {
   const notification = await Notification.findByIdAndUpdate(
-    req.params.id,
+    { _id: req.params.id, workspaceId: 'single-owner' },
     { $set: { isRead: true } },
     { new: true, runValidators: true },
   );
@@ -41,7 +44,7 @@ async function markNotificationRead(req, res) {
 
 async function markAllNotificationsRead(_req, res) {
   const result = await Notification.updateMany(
-    { isRead: false },
+    { workspaceId: 'single-owner', isRead: false },
     { $set: { isRead: true } },
   );
   await notificationService.emitUnreadCount();

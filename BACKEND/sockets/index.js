@@ -2,8 +2,9 @@ const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const Admin = require('../models/Admin');
 const env = require('../config/env');
+const { setAuthenticatedWorkspaceContext } = require('../middleware/workspaceContext');
 
-const ADMIN_ROOM = 'admins';
+const ADMIN_ROOM = 'workspace:single-owner:admins';
 let io = null;
 
 function initSocket(server) {
@@ -16,6 +17,23 @@ function initSocket(server) {
 
   io.use((socket, next) => {
     const token = socket.handshake.auth && socket.handshake.auth.token;
+    const handshakeKeys = Object.keys(socket.handshake.auth || {}).map((key) => (
+      key.toLowerCase().replace(/-/g, '_')
+    ));
+    const workspaceKeys = new Set([
+      'tenant',
+      'tenantid',
+      'tenant_id',
+      'workspace',
+      'workspaceid',
+      'workspace_id',
+      'owner',
+      'ownerid',
+      'owner_id',
+    ]);
+    if (handshakeKeys.some((key) => workspaceKeys.has(key))) {
+      return next(new Error('WORKSPACE_SELECTOR_NOT_ALLOWED'));
+    }
     if (typeof token !== 'string' || !token) {
       return next(new Error('UNAUTHENTICATED'));
     }
@@ -35,6 +53,7 @@ function initSocket(server) {
           return next(new Error('UNAUTHENTICATED'));
         }
         socket.data.adminId = admin.id;
+        setAuthenticatedWorkspaceContext(socket.data, admin);
         return next();
       })
       .catch(() => next(new Error('UNAUTHENTICATED')));

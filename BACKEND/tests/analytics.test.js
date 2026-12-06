@@ -56,6 +56,23 @@ afterAll(async () => {
 });
 
 describe('privacy-conscious analytics', () => {
+  test('deduplicates stable event IDs and scopes events to the single-owner workspace', async () => {
+    const first = await request(app)
+      .post('/api/analytics/track')
+      .set('X-Forwarded-For', testIp)
+      .set('X-Analytics-Event-ID', 'page-home-1')
+      .send({ type: 'page_view', target: 'home' });
+    const duplicate = await request(app)
+      .post('/api/analytics/track')
+      .set('X-Forwarded-For', testIp)
+      .set('X-Analytics-Event-ID', 'page-home-1')
+      .send({ type: 'page_view', target: 'home' });
+    expect(first.status).toBe(201);
+    expect(duplicate.status).toBe(201);
+    const events = await AnalyticsEvent.find({ workspaceId: 'single-owner' });
+    expect(events).toHaveLength(1);
+  });
+
   test('tracks valid public events without storing visitor identifiers', async () => {
     const response = await request(app)
       .post('/api/analytics/track')

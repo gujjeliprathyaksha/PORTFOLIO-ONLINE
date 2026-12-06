@@ -27,6 +27,19 @@ async function uniqueSlug(title) {
 async function beforeSave(data, { operation }) {
   const sanitized = { ...data };
 
+  for (const field of ['githubUrl', 'liveUrl']) {
+    if (sanitized[field] !== undefined) {
+      sanitized[field] = sanitizeText(sanitized[field], 500).trim();
+    }
+  }
+
+  if (sanitized.publicationStatus === 'published' && !sanitized.publishedAt) {
+    sanitized.publishedAt = new Date();
+  }
+  if (sanitized.publicationStatus === 'draft') {
+    sanitized.publishedAt = null;
+  }
+
   for (const field of LOCALIZED_FIELDS) {
     if (sanitized[field]) {
       sanitized[field] = sanitizeLocalizedText(sanitized[field], 5000);

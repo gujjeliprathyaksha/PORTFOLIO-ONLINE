@@ -11,6 +11,12 @@ const Resume = require('../models/Resume');
 const Settings = require('../models/Settings');
 const Skill = require('../models/Skill');
 const Translation = require('../models/Translation');
+const Testimonial = require('../models/Testimonial');
+const Service = require('../models/Service');
+const CustomSection = require('../models/CustomSection');
+const GithubConnection = require('../models/GithubConnection');
+const { JobApplication } = require('../models/JobApplication');
+const ContentReport = require('../models/ContentReport');
 
 const modelRegistry = Object.freeze({
   Achievement,
@@ -26,6 +32,12 @@ const modelRegistry = Object.freeze({
   Settings,
   Skill,
   Translation,
+  Testimonial,
+  Service,
+  CustomSection,
+  JobApplication,
+  GithubConnection,
+  ContentReport,
 });
 
 function getModel(modelName) {

@@ -50,6 +50,18 @@ function publicSettings(settings) {
     theme: {
       defaultMode: settings.theme.defaultMode,
       accentColor: settings.theme.accentColor,
+      fontFamily: settings.theme.fontFamily,
+      radius: settings.theme.radius,
+    },
+    publishing: {
+      robotsIndex: settings.publishing.robotsIndex,
+      sitemapEnabled: settings.publishing.sitemapEnabled,
+      discoveryEnabled: settings.publishing.discoveryEnabled,
+    },
+    seo: {
+      title: settings.seo.title,
+      description: settings.seo.description,
+      socialImageUrl: settings.seo.socialImageUrl,
     },
     githubUsername: settings.githubUsername,
     features: {

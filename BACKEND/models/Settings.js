@@ -31,8 +31,21 @@ const settingsSchema = new mongoose.Schema({
   theme: {
     defaultMode: { type: String, enum: ['dark', 'light'], default: 'dark' },
     accentColor: { type: String, default: '#7c3aed' },
+    fontFamily: { type: String, enum: ['system', 'serif', 'sans'], default: 'system' },
+    radius: { type: String, enum: ['small', 'medium', 'large'], default: 'medium' },
+  },
+  publishing: {
+    robotsIndex: { type: Boolean, default: true },
+    sitemapEnabled: { type: Boolean, default: true },
+    discoveryEnabled: { type: Boolean, default: true },
+  },
+  seo: {
+    title: { type: languageTextSchema, default: undefined },
+    description: { type: languageTextSchema, default: undefined },
+    socialImageUrl: { type: String, default: '' },
   },
   githubUsername: { type: String, default: '' },
+  githubSelectedRepos: { type: [String], default: [] },
   features: {
     blog: { type: Boolean, default: false },
     terminal: { type: Boolean, default: false },

@@ -3,6 +3,7 @@ const Admin = require('../models/Admin');
 const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
+const { setAuthenticatedWorkspaceContext } = require('./workspaceContext');
 
 const authenticate = asyncHandler(async (req, _res, next) => {
   const authorization = req.get('authorization') || '';
@@ -32,6 +33,7 @@ const authenticate = asyncHandler(async (req, _res, next) => {
   }
 
   req.admin = admin;
+  setAuthenticatedWorkspaceContext(req, admin);
   return next();
 });
 

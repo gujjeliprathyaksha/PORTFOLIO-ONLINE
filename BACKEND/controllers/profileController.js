@@ -14,6 +14,18 @@ function sanitizeProfile(data) {
   for (const field of LOCALIZED_FIELDS) {
     if (sanitized[field]) sanitized[field] = sanitizeLocalizedText(sanitized[field], 5000);
   }
+  if (sanitized.seo) {
+    sanitized.seo = { ...sanitized.seo };
+    if (sanitized.seo.title) {
+      sanitized.seo.title = sanitizeLocalizedText(sanitized.seo.title, 300);
+    }
+    if (sanitized.seo.description) {
+      sanitized.seo.description = sanitizeLocalizedText(sanitized.seo.description, 5000);
+    }
+    if (sanitized.seo.keywords) {
+      sanitized.seo.keywords = sanitized.seo.keywords.map((value) => sanitizeText(value, 100));
+    }
+  }
   for (const [field, maximumLength] of [['fullName', 150], ['location', 200]]) {
     if (sanitized[field] !== undefined) {
       sanitized[field] = sanitizeText(sanitized[field], maximumLength);
@@ -36,15 +48,41 @@ function sanitizeProfile(data) {
 
 function serializeProfile(profile, isPublic = false) {
   const data = profile.toObject({ versionKey: false });
-  delete data.singletonKey;
-  if (isPublic && !data.showPhone) {
-    delete data.phone;
+  const publicData = {
+    fullName: data.fullName,
+    headline: data.headline,
+    introduction: data.introduction,
+    careerObjective: data.careerObjective,
+    summary: data.summary,
+    location: data.location,
+    languagesKnown: data.languagesKnown,
+    email: data.email,
+    photo: data.photo,
+    socialLinks: data.socialLinks,
+    showPhone: data.showPhone,
+    isFeatured: data.isFeatured,
+  };
+  if (data.showPhone) publicData.phone = data.phone;
+  if (data.seo) {
+    publicData.seo = {
+      title: data.seo.title,
+      description: data.seo.description,
+      keywords: data.seo.keywords,
+      ogImage: data.seo.ogImage,
+    };
   }
+  if (isPublic) return publicData;
   return data;
 }
 
 async function getPublicProfile(_req, res) {
-  const profile = await Profile.findOne({ singletonKey: 'profile' });
+  const profile = await Profile.findOne({
+    singletonKey: 'profile',
+    $or: [
+      { isDiscoverable: true },
+      { isDiscoverable: { $exists: false } },
+    ],
+  });
   if (!profile) {
     throw new ApiError(404, 'NOT_FOUND', 'Profile has not been saved');
   }

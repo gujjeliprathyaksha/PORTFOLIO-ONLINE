@@ -66,6 +66,17 @@ const projectSchema = new mongoose.Schema({
   endDate: { type: Date, default: null },
   isFeatured: { type: Boolean, default: false },
   isVisible: { type: Boolean, default: true },
+  publicationStatus: {
+    type: String,
+    enum: ['draft', 'published'],
+    default: 'published',
+  },
+  publishedAt: { type: Date, default: null },
+  seo: {
+    title: { type: localizedTextSchema, default: undefined },
+    description: { type: localizedTextSchema, default: undefined },
+    socialImageUrl: { type: String, default: '' },
+  },
   order: { type: Number, min: 0, default: 0 },
 }, {
   timestamps: true,
@@ -74,5 +85,13 @@ const projectSchema = new mongoose.Schema({
 projectSchema.index({ isVisible: 1, order: 1 });
 projectSchema.index({ isVisible: 1, slug: 1 });
 projectSchema.index({ 'title.en': 1 });
+projectSchema.pre('validate', function validatePublication() {
+  if (this.publicationStatus === 'published' && !this.publishedAt) {
+    this.publishedAt = new Date();
+  }
+  if (this.publicationStatus === 'draft') {
+    this.publishedAt = null;
+  }
+});
 
 module.exports = mongoose.models.Project || mongoose.model('Project', projectSchema);

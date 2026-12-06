@@ -40,6 +40,14 @@ const swaggerUi = require('swagger-ui-express');
 const openapi = require('../docs/openapi');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
+const { rejectClientWorkspaceSelectors } = require('./middleware/workspaceContext');
+const testimonialRoutes = require('./routes/testimonialRoutes');
+const serviceRoutes = require('./routes/serviceRoutes');
+const customSectionRoutes = require('./routes/customSectionRoutes');
+const linkedinRoutes = require('./routes/linkedinRoutes');
+const jobApplicationRoutes = require('./routes/jobApplicationRoutes');
+const publishingRoutes = require('./routes/publishingRoutes');
+const discoveryRoutes = require('./routes/discoveryRoutes');
 
 const app = express();
 
@@ -65,6 +73,7 @@ app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 app.use(mongoSanitize({ allowDots: true }));
 app.use(hpp());
+app.use(rejectClientWorkspaceSelectors);
 app.use(pinoHttp({
   enabled: env.nodeEnv !== 'test',
   serializers: {
@@ -95,7 +104,8 @@ app.use('/api/admin/skills', skillRoutes.adminRouter);
 app.use('/api/projects', projectRoutes.publicRouter);
 app.use('/api/admin/projects', projectRoutes.adminRouter);
 app.use('/api/admin/uploads', uploadRoutes);
-app.use('/api/github', githubRoutes);
+app.use('/api/github', githubRoutes.publicRouter);
+app.use('/api/admin/github', githubRoutes.adminRouter);
 app.use('/api/education', educationRoutes.publicRouter);
 app.use('/api/admin/education', educationRoutes.adminRouter);
 app.use('/api/certificates', certificateRoutes.publicRouter);
@@ -122,6 +132,17 @@ if (env.enableSwagger) {
 app.use('/api/admin/analytics', adminAnalyticsRoutes);
 app.use('/api/admin/content-versions', contentVersionRoutes);
 app.use('/api/admin/activity-logs', activityLogRoutes);
+app.use('/api/testimonials', testimonialRoutes.publicRouter);
+app.use('/api/admin/testimonials', testimonialRoutes.adminRouter);
+app.use('/api/services', serviceRoutes.publicRouter);
+app.use('/api/admin/services', serviceRoutes.adminRouter);
+app.use('/api/sections', customSectionRoutes.publicRouter);
+app.use('/api/admin/sections', customSectionRoutes.adminRouter);
+app.use('/api/admin/linkedin', linkedinRoutes);
+app.use('/api/admin/job-applications', jobApplicationRoutes);
+app.use('/', publishingRoutes);
+app.use('/api/discovery', discoveryRoutes.publicRouter);
+app.use('/api/admin/discovery-reports', discoveryRoutes.adminRouter);
 app.use(notFound);
 app.use(errorHandler);
 

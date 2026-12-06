@@ -81,7 +81,7 @@ function topItemsPipeline(type, match, collectionName, titlePath, countName) {
 
 async function summary(req, res) {
   const { from, to } = getDateRange(req.query);
-  const match = { day: { $gte: from, $lte: to } };
+  const match = { workspaceId: 'single-owner', day: { $gte: from, $lte: to } };
   const [typeCounts, topProjects, topBlogs] = await Promise.all([
     AnalyticsEvent.aggregate([
       { $match: match },
@@ -135,7 +135,7 @@ function dateKeys(from, to, interval) {
 
 async function timeseries(req, res) {
   const { from, to } = getDateRange(req.query);
-  const match = { day: { $gte: from, $lte: to } };
+  const match = { workspaceId: 'single-owner', day: { $gte: from, $lte: to } };
   if (req.query.type) match.type = req.query.type;
   const interval = req.query.interval || 'day';
   const groupDate = interval === 'month'

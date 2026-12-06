@@ -148,8 +148,8 @@ describe('admin authentication', () => {
     expect(admin.lockUntil.getTime()).toBeGreaterThan(Date.now());
 
     const locked = await login();
-    expect(locked.status).toBe(423);
-    expect(locked.body.error.code).toBe('ACCOUNT_LOCKED');
+    expect(locked.status).toBe(401);
+    expect(locked.body.error.code).toBe('INVALID_CREDENTIALS');
   });
 
   test('expired lockout resets the failed-attempt counter', async () => {
@@ -218,6 +218,23 @@ describe('admin authentication', () => {
     expect(newTokenAfterReplay.status).toBe(401);
   });
 
+  test('cookie authentication endpoints reject disallowed origins', async () => {
+    await createAdmin();
+    const loggedIn = await login();
+
+    const refresh = await request(app)
+      .post('/api/auth/refresh')
+      .set('Origin', 'https://evil.example')
+      .set('Cookie', `refreshToken=${readCookie(loggedIn)}`);
+    expect(refresh.status).toBe(403);
+
+    const logout = await request(app)
+      .post('/api/auth/logout')
+      .set('Origin', 'https://evil.example')
+      .set('Cookie', `refreshToken=${readCookie(loggedIn)}`);
+    expect(logout.status).toBe(403);
+  });
+
   test('expired access token returns TOKEN_EXPIRED', async () => {
     const admin = await createAdmin();
     const expiredToken = jwt.sign(
@@ -268,6 +285,25 @@ describe('admin authentication', () => {
     expect(refreshOldSession.status).toBe(401);
   });
 
+  test('invalid and expired reset tokens cannot change passwords', async () => {
+    const admin = await createAdmin();
+    admin.resetTokenHash = require('../services/tokenService').hashToken('a'.repeat(64));
+    admin.resetTokenExpires = new Date(Date.now() - 1000);
+    await admin.save();
+
+    const expired = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: 'a'.repeat(64), newPassword: 'ExpiredPassword123' });
+    expect(expired.status).toBe(400);
+    expect(expired.body.error.code).toBe('INVALID_RESET_TOKEN');
+
+    const invalid = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: 'b'.repeat(64), newPassword: 'InvalidPassword123' });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.code).toBe('INVALID_RESET_TOKEN');
+  });
+
   test('protected route without access token returns 401', async () => {
     const response = await request(app).get('/api/auth/me');
 
@@ -302,8 +338,8 @@ describe('admin authentication', () => {
 
     const response = await login('admin@example.com', 'WrongPassword123');
 
-    expect(response.status).toBe(403);
-    expect(response.body.error.code).toBe('ACCOUNT_DISABLED');
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('INVALID_CREDENTIALS');
   });
 
   test('superadmin can disable another admin but not their own account', async () => {
@@ -328,6 +364,12 @@ describe('admin authentication', () => {
     expect(disabled.status).toBe(200);
     expect(disabled.body.data.admin.isActive).toBe(false);
     expect(disabled.body.data.admin).not.toHaveProperty('passwordHash');
+    const statusAudit = await ActivityLog.findOne({
+      action: 'admin_status_changed',
+      entityId: target._id,
+    });
+    expect(statusAudit.actor.toString()).toBe((await Admin.findOne({ role: 'superadmin' })).id);
+    expect(statusAudit.meta).toEqual({ isActive: false });
   });
 
   test('temporary-password admins can use allowed routes but are blocked from admin routes', async () => {
@@ -341,6 +383,12 @@ describe('admin authentication', () => {
     expect(created.status).toBe(201);
     expect(created.body.data.admin.mustChangePassword).toBe(true);
     expect(created.body.data.admin).not.toHaveProperty('passwordHash');
+    const createAudit = await ActivityLog.findOne({
+      action: 'admin_created',
+      entityId: created.body.data.admin.id,
+    });
+    expect(createAudit.actor.toString()).toBe((await Admin.findOne({ role: 'superadmin' })).id);
+    expect(createAudit.meta).toEqual({ role: 'admin' });
 
     const temporaryLogin = await login('temporary@example.com', created.body.data.temporaryPassword);
     const accessToken = temporaryLogin.body.data.accessToken;
@@ -389,5 +437,14 @@ describe('admin authentication', () => {
     expect(logout.status).toBe(200);
     expect(logout.headers['set-cookie'][0]).toContain('refreshToken=;');
     expect(await ActivityLog.countDocuments({ action: 'logout' })).toBe(1);
+
+    const refreshAfterLogout = await request(app)
+      .post('/api/auth/refresh')
+      .set('Cookie', `refreshToken=${token}`);
+    expect(refreshAfterLogout.status).toBe(401);
+    expect([
+      'INVALID_REFRESH_TOKEN',
+      'REFRESH_TOKEN_REUSED',
+    ]).toContain(refreshAfterLogout.body.error.code);
   });
 });

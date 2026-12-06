@@ -68,6 +68,30 @@ afterAll(async () => {
 });
 
 describe('admin uploads', () => {
+  test('rejects unsafe file names and workspace selectors', async () => {
+    const unsafeName = await request(app)
+      .post('/api/admin/uploads')
+      .set('Authorization', authorization)
+      .field('folder', 'projects')
+      .attach('file', Buffer.from([0xff, 0xd8, 0xff]), {
+        filename: `${'x'.repeat(256)}.jpg`,
+        contentType: 'image/jpeg',
+      });
+    expect(unsafeName.status).toBe(400);
+    expect(unsafeName.body.error.code).toBe('INVALID_FILE_NAME');
+
+    const tenantLeak = await request(app)
+      .post('/api/admin/uploads')
+      .set('Authorization', authorization)
+      .set('x-tenant-id', 'other')
+      .field('folder', 'projects')
+      .attach('file', Buffer.from([0xff, 0xd8, 0xff]), {
+        filename: 'safe.jpg',
+        contentType: 'image/jpeg',
+      });
+    expect(tenantLeak.status).toBe(400);
+  });
+
   test('validates signatures and rejects unsupported MIME types', async () => {
     const fakePng = await request(app)
       .post('/api/admin/uploads')

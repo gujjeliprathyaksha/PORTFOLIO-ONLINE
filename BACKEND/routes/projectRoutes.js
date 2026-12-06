@@ -54,6 +54,11 @@ adminRouter.patch(
   validate(schemas.projectVisibility),
   asyncHandler(projects.toggleVisibility),
 );
+adminRouter.patch(
+  '/:id/publication',
+  validate(schemas.projectPublication),
+  asyncHandler(projects.update),
+);
 adminRouter.get(
   '/:id',
   validate(schemas.projectId),

@@ -23,6 +23,7 @@ const careerMilestoneSchema = new mongoose.Schema({
   progress: { type: Number, min: 0, max: 100, default: undefined },
   date: { type: Date, required: true },
   targetDate: { type: Date, default: null },
+  timezone: { type: String, default: 'UTC' },
   order: { type: Number, min: 0, default: 0 },
   isVisible: { type: Boolean, default: true },
 }, { timestamps: true });

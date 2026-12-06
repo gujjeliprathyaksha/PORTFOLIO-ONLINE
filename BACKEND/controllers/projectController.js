@@ -5,13 +5,94 @@ const { escapeRegex } = require('../utils/regex');
 const cacheService = require('../services/cacheService');
 const { publicListKey } = require('../utils/cacheKeys');
 
+function publishedFilter() {
+  return {
+    isVisible: true,
+    $or: [
+      { publicationStatus: 'published' },
+      { publicationStatus: { $exists: false } },
+    ],
+  };
+}
+
+function serializePublicProject(item) {
+  const data = item.toObject ? item.toObject({ versionKey: false }) : item;
+  return {
+    title: data.title,
+    slug: data.slug,
+    shortDescription: data.shortDescription,
+    description: data.description,
+    category: data.category,
+    techStack: data.techStack,
+    features: data.features,
+    challenges: data.challenges,
+    architecture: data.architecture,
+    caseStudy: data.caseStudy,
+    screenshots: (data.screenshots || []).map((asset) => ({
+      url: asset.url,
+      resourceType: asset.resourceType,
+      format: asset.format,
+      alt: asset.alt,
+      width: asset.width,
+      height: asset.height,
+    })),
+    architectureImage: data.architectureImage ? {
+      url: data.architectureImage.url,
+      resourceType: data.architectureImage.resourceType,
+      format: data.architectureImage.format,
+      alt: data.architectureImage.alt,
+      width: data.architectureImage.width,
+      height: data.architectureImage.height,
+    } : null,
+    githubUrl: data.githubUrl,
+    liveUrl: data.liveUrl,
+    status: data.status,
+    startDate: data.startDate,
+    endDate: data.endDate,
+    isFeatured: data.isFeatured,
+    order: data.order,
+  };
+}
+
+function serializePublicProjectListItem(item) {
+  const data = item.toObject ? item.toObject({ versionKey: false }) : item;
+  return {
+    title: data.title,
+    slug: data.slug,
+    shortDescription: data.shortDescription,
+    category: data.category,
+    techStack: data.techStack,
+    screenshots: (data.screenshots || []).slice(0, 1).map((asset) => ({
+      url: asset.url,
+      resourceType: asset.resourceType,
+      format: asset.format,
+      alt: asset.alt,
+      width: asset.width,
+      height: asset.height,
+    })),
+    architectureImage: data.architectureImage ? {
+      url: data.architectureImage.url,
+      resourceType: data.architectureImage.resourceType,
+      format: data.architectureImage.format,
+      alt: data.architectureImage.alt,
+      width: data.architectureImage.width,
+      height: data.architectureImage.height,
+    } : null,
+    status: data.status,
+    startDate: data.startDate,
+    endDate: data.endDate,
+    isFeatured: data.isFeatured,
+    order: data.order,
+  };
+}
+
 async function listPublicProjects(req, res) {
   const cacheKey = publicListKey('Project', req.query);
   const cached = await cacheService.get(cacheKey);
   if (cached) return sendSuccess(res, cached);
 
   const { search, category, tech, featured, page, limit } = req.query;
-  const filter = { isVisible: true };
+  const filter = publishedFilter();
 
   if (category) filter.category = category;
   if (tech) filter.techStack = tech;
@@ -26,7 +107,7 @@ async function listPublicProjects(req, res) {
 
   const [items, total] = await Promise.all([
     Project.find(filter)
-      .select('title slug shortDescription category techStack screenshots architectureImage status startDate endDate isFeatured isVisible order')
+      .select('title slug shortDescription description category techStack features challenges architecture caseStudy screenshots architectureImage githubUrl liveUrl status startDate endDate isFeatured order')
       .sort({ order: 1, createdAt: -1, _id: 1 })
       .skip((page - 1) * limit)
       .limit(limit),
@@ -34,7 +115,7 @@ async function listPublicProjects(req, res) {
   ]);
 
   const payload = {
-    items,
+    items: items.map(serializePublicProjectListItem),
     pagination: {
       page,
       limit,
@@ -47,11 +128,11 @@ async function listPublicProjects(req, res) {
 }
 
 async function getPublicProject(req, res) {
-  const item = await Project.findOne({ slug: req.params.slug, isVisible: true });
+  const item = await Project.findOne({ slug: req.params.slug, ...publishedFilter() });
   if (!item) {
     throw new ApiError(404, 'NOT_FOUND', 'Project not found');
   }
-  return sendSuccess(res, { item });
+  return sendSuccess(res, { item: serializePublicProject(item) });
 }
 
 module.exports = { getPublicProject, listPublicProjects };

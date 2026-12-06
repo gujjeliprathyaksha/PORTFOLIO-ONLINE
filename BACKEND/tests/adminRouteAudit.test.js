@@ -49,4 +49,30 @@ describe('admin route authorization audit', () => {
       }).toEqual(expect.objectContaining({ status: 401 }));
     }
   });
+
+  test('rejects client-supplied workspace selectors on owner operations', async () => {
+    const cases = [
+      ['get', '/api/admin/profile', null, { tenantId: 'other-workspace' }],
+      ['patch', '/api/admin/profile', { tenantId: 'other-workspace' }, null],
+      ['delete', '/api/admin/projects/507f1f77bcf86cd799439011', { tenantId: 'other-workspace' }, null],
+      ['post', '/api/admin/uploads', { tenantId: 'other-workspace' }, null],
+      ['get', '/api/resume/generate', null, { tenantId: 'other-workspace' }],
+    ];
+
+    for (const [method, path, body, query] of cases) {
+      let call = request(app)[method](path);
+      if (query) call = call.query(query);
+      if (body) call = call.send(body);
+      const response = await call;
+      expect({
+        method,
+        path,
+        status: response.status,
+        code: response.body.error && response.body.error.code,
+      }).toEqual(expect.objectContaining({
+        status: 400,
+        code: 'WORKSPACE_SELECTOR_NOT_ALLOWED',
+      }));
+    }
+  });
 });

@@ -12,10 +12,27 @@ const assetSchema = new mongoose.Schema({
 const resumeSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
   versionLabel: { type: String, required: true, trim: true },
+  locale: { type: String, enum: ['en', 'te', 'hi'], default: 'en' },
+  targetRole: { type: String, trim: true, default: '' },
+  source: { type: String, enum: ['uploaded', 'generated'], default: 'uploaded' },
+  parseStatus: {
+    type: String,
+    enum: ['not_requested', 'pending', 'completed', 'unsupported', 'failed'],
+    default: 'not_requested',
+  },
+  parsedText: { type: String, default: '', select: false },
   file: { type: assetSchema, required: true },
   isActive: { type: Boolean, default: false },
   notes: { type: String, default: '' },
-}, { timestamps: true });
+}, {
+  timestamps: true,
+  toJSON: {
+    transform(_doc, ret) {
+      delete ret.parsedText;
+      return ret;
+    },
+  },
+});
 
 resumeSchema.index(
   { isActive: 1 },

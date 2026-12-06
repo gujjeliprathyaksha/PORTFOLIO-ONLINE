@@ -78,7 +78,7 @@ async function login(req, res) {
       meta: { reason: 'account_disabled' },
       req,
     });
-    throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account is disabled');
+    throw new ApiError(401, 'INVALID_CREDENTIALS', GENERIC_CREDENTIALS_MESSAGE);
   }
 
   const now = new Date();
@@ -89,7 +89,7 @@ async function login(req, res) {
       meta: { reason: 'account_locked' },
       req,
     });
-    throw new ApiError(423, 'ACCOUNT_LOCKED', 'This account is temporarily locked');
+    throw new ApiError(401, 'INVALID_CREDENTIALS', GENERIC_CREDENTIALS_MESSAGE);
   }
 
   if (admin && admin.lockUntil && admin.lockUntil <= now) {

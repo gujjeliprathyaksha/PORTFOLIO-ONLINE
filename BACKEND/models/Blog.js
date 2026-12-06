@@ -33,6 +33,11 @@ const blogSchema = new mongoose.Schema({
   status: { type: String, enum: ['draft', 'published'], default: 'draft', required: true },
   publishedAt: { type: Date, default: null },
   readingTime: { type: Number, min: 1, default: 1 },
+  seo: {
+    title: { type: localizedTextSchema, default: undefined },
+    description: { type: localizedTextSchema, default: undefined },
+    socialImageUrl: { type: String, default: '' },
+  },
 }, { timestamps: true });
 
 blogSchema.pre('save', function preparePublishedBlog() {

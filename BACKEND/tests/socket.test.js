@@ -17,7 +17,7 @@ const Notification = require('../models/Notification');
 const emailService = require('../services/emailService');
 const tokenService = require('../services/tokenService');
 const contactRateLimiter = require('../middleware/contactRateLimiter');
-const { getIO, initSocket } = require('../sockets');
+const { ADMIN_ROOM, getIO, initSocket } = require('../sockets');
 
 const testIp = '198.51.100.3';
 let mongo;
@@ -106,6 +106,14 @@ afterAll(async () => {
 });
 
 describe('authenticated admin sockets', () => {
+  test('uses a workspace-qualified admin room and server-derived context', async () => {
+    expect(ADMIN_ROOM).toBe('workspace:single-owner:admins');
+    const { connected, socket } = connectSocket({ token: accessToken });
+    await connected;
+    expect(await socketServer.in(ADMIN_ROOM).fetchSockets()).toHaveLength(1);
+    socket.close();
+  });
+
   test('rejects missing and expired tokens and disabled admins', async () => {
     const missingTokenError = await waitForConnectionError({});
     expect(missingTokenError.message).toBe('UNAUTHENTICATED');
@@ -122,6 +130,14 @@ describe('authenticated admin sockets', () => {
     await admin.save();
     const disabledAdminError = await waitForConnectionError({ token: accessToken });
     expect(disabledAdminError.message).toBe('UNAUTHENTICATED');
+  });
+
+  test('rejects client-supplied workspace selectors', async () => {
+    const error = await waitForConnectionError({
+      token: accessToken,
+      tenantId: 'another-workspace',
+    });
+    expect(error.message).toBe('WORKSPACE_SELECTOR_NOT_ALLOWED');
   });
 
   test('emits new message and notification events to a valid admin within one second', async () => {
