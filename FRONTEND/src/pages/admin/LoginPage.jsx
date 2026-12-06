@@ -1,46 +1,70 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Eye, EyeOff } from 'lucide-react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { normaliseError } from '../../services/http.js'
+import { applyApiFieldErrors, normaliseError } from '../../services/http.js'
 import { Button, Card, Input } from '../../components/ui/UI.jsx'
 import { t } from '../../i18n'
 import { Helmet } from 'react-helmet-async'
+
+const unavailableAdminPaths = ['/admin/login', '/admin/forgot-password', '/admin/reset-password']
+
+function getAdminDestination(candidate) {
+  if (typeof candidate !== 'string' || !candidate.startsWith('/admin/') || candidate.startsWith('//')) {
+    return '/admin/dashboard'
+  }
+  try {
+    const url = new URL(candidate, window.location.origin)
+    if (url.origin !== window.location.origin || !url.pathname.startsWith('/admin/') || unavailableAdminPaths.includes(url.pathname)) {
+      return '/admin/dashboard'
+    }
+    return `${url.pathname}${url.search}${url.hash}`
+  } catch {
+    return '/admin/dashboard'
+  }
+}
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [serverError, setServerError] = useState('')
-  const { login } = useAuth()
+  const { admin, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const [searchParams] = useSearchParams()
+  const { register, handleSubmit, setError, formState: { errors } } = useForm({
     defaultValues: { email: '', password: '' },
   })
+  const destination = getAdminDestination(location.state?.from || searchParams.get('returnTo'))
 
   const onSubmit = async (values) => {
     setLoading(true)
     setServerError('')
     try {
-      const session = await login(values)
-      const destination = location.state?.from || '/admin/dashboard'
+      const session = await login({ ...values, email: values.email.trim() })
       toast.success(session.admin.mustChangePassword ? t('auth.changePassword') : t('auth.login'))
       navigate(session.admin.mustChangePassword ? '/admin/change-password' : destination, { replace: true })
     } catch (error) {
       const normalized = normaliseError(error)
+      applyApiFieldErrors(error, setError, ['email', 'password'])
       setServerError(normalized.message)
     } finally {
       setLoading(false)
     }
   }
 
+  if (admin) {
+    return <Navigate to={admin.mustChangePassword ? '/admin/change-password' : destination} replace />
+  }
+
   return (
     <main className="grid min-h-screen place-items-center bg-background p-4">
-      <Helmet><title>Admin login | Sample Developer</title><meta name="robots" content="noindex,nofollow" /></Helmet>
+      <Helmet><title>Admin login | Portfolio Online</title><meta name="robots" content="noindex,nofollow" /></Helmet>
       <Card className="w-full max-w-md">
         <h1 className="text-3xl font-bold">{t('auth.loginTitle')}</h1>
+        <p className="mt-2 text-sm text-muted">{t('auth.accountProvisioning')}</p>
         <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
           <Input
             label={t('auth.email')}

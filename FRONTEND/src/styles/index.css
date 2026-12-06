@@ -5,22 +5,40 @@
 @tailwind utilities;
 
 :root {
-  --background: 246 248 252;
+  --background: 245 249 247;
   --surface: 255 255 255;
-  --text: 15 23 42;
-  --muted: 100 116 139;
-  --border: 226 232 240;
-  --accent: 99 102 241;
+  --surface-elevated: 246 250 248;
+  --sidebar: 250 252 251;
+  --text: 17 27 33;
+  --muted: 91 111 105;
+  --border: 220 232 226;
+  --accent: 16 185 129;
+  --on-accent: 255 255 255;
+  --danger: 185 28 28;
+  --success: 4 120 87;
+  --warning: 180 83 9;
+  --page-gutter: clamp(1rem, 3vw, 2rem);
+  --section-space: clamp(3rem, 6vw, 5rem);
+  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --shadow-panel: 0 18px 48px rgb(12 38 29 / 0.08);
   color-scheme: light;
 }
 
 .dark {
-  --background: 7 10 24;
-  --surface: 17 24 39;
-  --text: 244 247 255;
-  --muted: 148 163 184;
-  --border: 51 65 85;
-  --accent: 129 140 248;
+  --background: 8 14 22;
+  --surface: 14 23 32;
+  --surface-elevated: 19 30 39;
+  --sidebar: 10 18 27;
+  --text: 237 247 243;
+  --muted: 158 177 171;
+  --border: 34 52 60;
+  --accent: 16 185 129;
+  --on-accent: 8 13 11;
+  --danger: 248 113 113;
+  --success: 52 211 153;
+  --warning: 251 191 36;
+  --shadow-panel: 0 20px 55px rgb(0 0 0 / 0.28);
   color-scheme: dark;
 }
 
@@ -28,10 +46,10 @@
   * { @apply border-border; }
   html { scroll-behavior: smooth; }
   body {
-    @apply m-0 min-w-[320px] bg-background font-sans text-text antialiased;
+    @apply m-0 min-w-[320px] bg-background font-sans text-body text-text antialiased;
     background-image:
-      radial-gradient(circle at 15% 10%, rgb(99 102 241 / 0.10), transparent 28rem),
-      radial-gradient(circle at 85% 20%, rgb(56 189 248 / 0.08), transparent 24rem);
+      radial-gradient(circle at 12% 8%, rgb(16 185 129 / 0.1), transparent 32rem),
+      radial-gradient(circle at 88% 18%, rgb(45 212 191 / 0.06), transparent 28rem);
   }
   :focus-visible { @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-background; }
   button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
@@ -39,11 +57,47 @@
 
 @layer components {
   .glass {
-    @apply border border-border/70 bg-surface/75 shadow-2xl shadow-black/5 backdrop-blur-xl;
+    @apply rounded-card border border-border/80 bg-surface/95 shadow-panel backdrop-blur-xl;
   }
-  .page-shell { @apply mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8; }
-  .page-title { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
+  .page-shell { @apply mx-auto w-full max-w-7xl px-page py-section; }
+  .page-title { @apply text-page-title font-bold tracking-tight; }
+  .section-title { @apply text-section-title text-text; }
+  .eyebrow { @apply text-label font-semibold uppercase tracking-[0.12em] text-accent; }
   .muted { @apply text-muted; }
+  .field-control {
+    @apply min-h-11 w-full rounded-control border border-border bg-surface px-3 py-2.5 text-text placeholder:text-muted;
+    @apply transition-colors focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30;
+  }
+  .field-control[aria-invalid="true"] { @apply border-danger focus-visible:border-danger focus-visible:ring-danger/30; }
+  .table-scroll { @apply w-full overflow-x-auto rounded-card border border-border; }
+  .table-base { @apply w-full border-collapse text-left text-sm; }
+  .table-base th { @apply whitespace-nowrap bg-background/70 px-4 py-3 font-semibold text-muted; }
+  .table-base td { @apply border-t border-border px-4 py-3 align-middle; }
+  .dropdown-panel { @apply rounded-card border border-border bg-surface p-2 text-text shadow-panel; }
+  .nav-link { @apply flex min-h-11 items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium text-muted transition-colors hover:bg-accent/10 hover:text-accent; }
+  .nav-link[aria-current="page"] { @apply bg-accent/10 text-accent; }
+  .admin-sidebar {
+    @apply border-r border-border;
+    background-color: rgb(var(--sidebar));
+  }
+  .admin-topbar {
+    @apply border-b border-border backdrop-blur-xl;
+    background-color: rgb(var(--surface-elevated) / 0.9);
+  }
+  .toast-card { @apply border border-border bg-surface text-text shadow-panel; }
+  .portfolio-panel {
+    @apply rounded-[1.75rem] border border-border/80 bg-surface/75 shadow-panel backdrop-blur-xl;
+  }
+  .portfolio-kicker { @apply text-xs font-semibold uppercase tracking-[0.18em] text-accent; }
+  .portfolio-section { @apply scroll-mt-24 py-14 sm:py-20; }
+  .portfolio-enter { animation: portfolio-enter 650ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+}
+
+@layer utilities {
+  .bg-accent.text-white,
+  .bg-accent.text-white:hover {
+    color: rgb(var(--on-accent));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -52,5 +106,10 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  @keyframes portfolio-enter {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 }
