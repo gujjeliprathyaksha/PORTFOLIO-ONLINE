@@ -28,6 +28,7 @@ const env = {
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME,
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY,
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
+  cloudinaryAuthTokenKey: process.env.CLOUDINARY_AUTH_TOKEN_KEY,
   githubToken: process.env.GITHUB_TOKEN,
   geminiApiKey: process.env.GEMINI_API_KEY,
   geminiModel: process.env.GEMINI_MODEL,

@@ -108,3 +108,36 @@ Production verification is **pending**: no deployed Render URL or Vercel origin
 has been provided, and no production requests have been made. Do not treat
 Phase B-12 acceptance as complete until the checklist in `DEPLOYMENT.md` has
 been run against the live service and actual results recorded here.
+
+## Phase B-13: Connected accounts and digital identity foundation
+
+- [x] Manual profile links for supported social, developer, and custom platforms
+- [x] Admin CRUD, filtering, search, ordering, and multiple links per platform
+- [x] Private-by-default links with explicit public approval and discoverability checks
+- [x] Safe public DTOs with unavailable sync/statistics represented as `null`
+- [x] Reusable, non-persisting AI drafts for identity review, headlines, branding, and skill highlights
+- [ ] Per-account OAuth, provider synchronization, and social metrics; requires approved provider apps, credentials, and token-storage design
+- [x] Superadmin-only workspace-owner provisioning with separate Workspace metadata and authenticated owner scoping
+- [x] Workspace owners are denied access to legacy `/api/admin/*` data routes; no legacy records or indexes are changed
+- [x] Workspace-scoped profile, settings, project, skill, education, experience, certificate, achievement, social-account, resume-version, and asset CRUD
+- [x] Explicit workspace publication and a separate public tenant portfolio read that only queries workspace-scoped collections
+- [x] Private-by-default workspace content, explicit visibility actions, signed authenticated assets, and owner/workspace checks
+- [x] Manual per-workspace GitHub username linking and private-draft repository imports; no OAuth or private-repository access is claimed
+- [x] Legacy content collections, records, indexes, and public routes remain unchanged and are not queried by tenant portfolio APIs
+- [ ] Connected Accounts frontend; owned by F-2 and must consume the documented contract
+
+## Phase B-14: Workspace-scoped content and publishing
+
+- [x] Separate workspace content collections with immutable authenticated owner/workspace references
+- [x] Tenant-scoped CRUD, reorder, visibility, resume activation, and publication operations
+- [x] Tenant-scoped project slug and active-resume constraints; legacy constraints remain untouched
+- [x] Authenticated workspace asset registry and short-lived private Cloudinary delivery
+- [x] Public portfolio DTO filtering for unpublished, hidden, private, non-discoverable, and legacy data
+- [x] Two-owner isolation, private asset/resume, GitHub draft import, and legacy separation tests
+- [x] Unique public portfolio slugs, explicit owner slug updates, and slug-only public portfolio lookup
+- [x] Workspace dashboard counts, profile completion, recent tenant content/uploads, and public URL
+- [x] Workspace contact submissions, honeypot/rate limit, owner-only inbox, status, reply, and delete
+- [x] Profile photo replacement/removal, extension/signature validation, generated asset names, and private storage keys
+- [x] Rich tenant profile/about, navigation, skill-project links, education documents, experience achievements, and achievement verification fields
+- [ ] Frontend integration with the workspace API contract; F-2-owned
+- [ ] Production Cloudinary authenticated-delivery configuration and deployment verification

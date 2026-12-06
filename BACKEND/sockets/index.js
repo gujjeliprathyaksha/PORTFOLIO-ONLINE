@@ -47,9 +47,9 @@ function initSocket(server) {
     }
 
     Admin.findById(payload.sub)
-      .select('_id isActive')
+      .select('_id isActive role')
       .then((admin) => {
-        if (!admin || !admin.isActive) {
+        if (!admin || !admin.isActive || !['admin', 'superadmin'].includes(admin.role)) {
           return next(new Error('UNAUTHENTICATED'));
         }
         socket.data.adminId = admin.id;

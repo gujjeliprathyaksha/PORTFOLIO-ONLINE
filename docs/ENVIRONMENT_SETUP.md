@@ -74,12 +74,29 @@ accounts block PDF delivery by default. In Cloudinary security settings,
 enable **Allow delivery of PDF and ZIP files**; otherwise uploaded PDF links
 may return HTTP 401.
 
+Workspace-owner uploads require `CLOUDINARY_AUTH_TOKEN_KEY` as well. Configure
+the Cloudinary authentication-token key to match this server-side value.
+Workspace assets are uploaded as authenticated resources and served using
+five-minute signed auth-token URLs. Without this setting, workspace upload,
+download, and public portfolio asset delivery returns
+`PRIVATE_ASSET_DELIVERY_UNAVAILABLE`; legacy public upload behavior is
+unchanged. Never expose this key in frontend `VITE_` variables.
+
 ## GitHub
 
 Set `GITHUB_TOKEN` optionally to provide authenticated GitHub API requests and
 increase the API rate limit. Configure `githubUsername` in admin settings.
 The contribution calendar is not implemented; it requires a GitHub GraphQL
 token and separate GraphQL integration.
+
+The connected-account API currently stores owner-entered profile links only;
+it has no per-account OAuth flow, token storage, synchronization, or
+provider-derived social metrics. It adds no environment variables. The
+existing GitHub repository integration continues to use `GITHUB_TOKEN`.
+LinkedIn remains a reviewed manual import and does not scrape or call an
+unapproved LinkedIn API. Do not add OAuth credentials to frontend `VITE_`
+variables; a future provider integration needs an approved provider app,
+server-side credentials, callback configuration, and encrypted token storage.
 
 ## SMTP email
 

@@ -46,6 +46,12 @@ const schemas = {
       email,
     }).required(),
   },
+  createWorkspaceOwner: {
+    body: Joi.object({
+      name: Joi.string().trim().min(1).max(100).required(),
+      email,
+    }).required(),
+  },
   updateAdminStatus: {
     params: Joi.object({
       id: objectId.required(),

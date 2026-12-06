@@ -4,9 +4,11 @@ All API routes are mounted under `/api`. Responses use JSON and a consistent env
 
 ## Architecture baseline
 
-The backend is a single-owner Express application backed by MongoDB. It is
-not a multi-tenant system: no `tenantId`, hostname-to-workspace lookup,
-owner/workspace relation, or tenant-scoped repository is implemented.
+The backend is an Express application backed by MongoDB. Existing portfolio
+routes remain on the legacy single-owner data model. Separately provisioned
+workspace owners use dedicated collections, tenant-scoped CRUD, authenticated
+private assets, manual GitHub repository import, slug-based public publishing,
+owner-scoped dashboard data, and portfolio contact submissions.
 
 - [app.js](/C:/Users/YTC%20CHINTAPALLI/Desktop/PORTFOLIO%20ONLINE/BACKEND/app.js)
   mounts public and admin routers and installs Helmet, CORS, the global
@@ -32,75 +34,109 @@ owner/workspace relation, or tenant-scoped repository is implemented.
   authenticates Socket.IO connections and joins authenticated admins to the
   `admins` room. Socket.IO is notification transport only; writes remain REST.
 
-The runtime tenant source is currently `single-application-owner`: all public
-content, singleton settings/profile documents, contact messages, analytics,
-resumes, and assets belong to the same portfolio deployment. Admin identity
-comes from the bearer access token; refresh identity comes from the refresh
-cookie. Hostname, `tenantId`, workspace slug, organization, and owner filter
-are not route inputs and must not be inferred by clients.
+Legacy routes continue to use the `single-application-owner` scope. New
+workspace-owner identity comes from the authenticated Admin record and a
+server-created Workspace record; refresh identity continues to come from the
+refresh cookie. Hostname, client-supplied `tenantId`, workspace slug,
+organization, or owner filter are not trusted as tenant sources.
 
 This document is the shared frontend/backend contract. Existing route paths,
-HTTP methods, success envelopes, and error envelopes are preserved. A future
-tenant or workspace phase requires a separate contract revision and must not
-reuse an undocumented field or existing route as a tenant identifier.
+HTTP methods, success envelopes, and error envelopes are preserved. New
+workspace endpoints are additive and do not repoint existing routes.
 
 ## Workspace and tenant isolation
 
-The implemented system is a single-owner portfolio, not a multi-tenant SaaS
-workspace. It has no tenant/workspace data model and no tenant ID, owner ID,
-hostname, organization, or workspace slug in database records.
+Legacy portfolio records remain global and unassigned. The new `Workspace`
+collection is separate; its `_id` is the server-created owner Admin's ObjectId.
+This bootstrap does not assign, copy, or query legacy portfolio records for a
+workspace.
 
 - Tenant context is not accepted from JSON bodies, query parameters, route
   parameters, or headers.
 - [workspaceContext.js](/C:/Users/YTC%20CHINTAPALLI/Desktop/PORTFOLIO%20ONLINE/BACKEND/middleware/workspaceContext.js)
-  defines the server-fixed `single-owner` workspace context.
+  defines `single-owner` for legacy admins and receives the workspace ID
+  resolved from the authenticated account for `workspace-owner` accounts.
 - Bearer authentication in [authenticate.js](/C:/Users/YTC%20CHINTAPALLI/Desktop/PORTFOLIO%20ONLINE/BACKEND/middleware/authenticate.js)
-  attaches the authenticated admin and fixed workspace context to the request.
+  verifies that workspace-owner accounts have an active Workspace record
+  before attaching tenant context.
+- Only a superadmin can create workspace-owner accounts through
+  `POST /api/admin/workspaces`. Public registration remains disabled. The
+  existing login, temporary-password change, refresh, reset, lockout, CSRF,
+  and session-revocation flows are reused.
+- Workspace-owner accounts are denied access to legacy `/api/admin/*` routes.
+  `GET /api/workspace` and `GET /api/workspace/:id` return owner-scoped
+  metadata; workspace content uses separate authenticated endpoints below.
 - Socket authentication in [sockets/index.js](/C:/Users/YTC%20CHINTAPALLI/Desktop/PORTFOLIO%20ONLINE/BACKEND/sockets/index.js)
-  derives identity from the access token and rejects client workspace
-  selectors. Socket events are sent only to the authenticated `admins` room.
-- Public and owner data collections are global within this one deployment.
-  They must not be interpreted as belonging to multiple workspaces.
-- Public caches, GitHub caches, portfolio AI context, and public asset URLs
-  are scoped by deployment/application identity, not a client workspace ID.
-  There is currently no cross-workspace cache isolation requirement because
-  only one owner/workspace exists.
+  remains legacy-admin-only; workspace-owner events and workspace rooms are
+  not implemented.
+- Existing public APIs still serve the legacy portfolio's published content
+  for backwards compatibility. They are not tenant-aware and must not be used
+  as new workspace data APIs. Disabling those legacy public responses would
+  break the existing public portfolio workflow; a separate compatibility
+  decision is required before that behavior can safely change.
+- Workspace data is stored in separate `workspace*` collections; workspace
+  APIs never query legacy portfolio collections. Each owned-data query filters
+  by both the authenticated workspace ID and owner user ID.
+- Workspace projects, skills, education, experience, certificates,
+  achievements, social accounts, and resumes are private by default. Separate
+  visibility/publication actions are required before public serialization.
+- Workspace uploads use authenticated Cloudinary delivery and a per-workspace
+  asset registry. Upload, metadata, download, deletion, and content references
+  are owner/workspace-scoped. The upload API fails closed when private asset
+  delivery is not configured. New Cloudinary folders use a private random
+  workspace storage key; public DTOs omit Cloudinary public IDs.
+- The workspace GitHub feature manually links a public username and reads
+  public repositories. It does not provide OAuth or write access. Imports are
+  created as hidden draft projects and require explicit owner visibility and
+  publication actions.
+- Public tenant portfolios are available only from `/api/portfolios/:slug`
+  when the active workspace is published and the profile is discoverable.
+  The response reads only tenant collections, keeps profile email private by
+  default, filters
+  hidden/draft/private data, and signs approved asset URLs. A public slug is
+  generated during provisioning; owners can change it without exposing the
+  internal workspace ID.
+- Legacy public APIs continue to serve legacy records for compatibility.
+  Workspace APIs do not expose, migrate, or assign those records.
 - Client-supplied keys named `tenantId`, `tenant_id`, `workspaceId`,
   `workspace_id`, `ownerId`, or `owner_id` are rejected with
   `400 WORKSPACE_SELECTOR_NOT_ALLOWED`.
 
-This implementation intentionally does not add speculative tenant columns,
-indexes, migrations, route parameters, or cache-key prefixes. Such a change
-would require a product-approved migration and a separate contract phase.
+No legacy models, records, indexes, or uniqueness constraints are changed.
+New workspace collections use workspace/owner indexes and workspace-scoped
+project slug and active-resume constraints. These indexes do not operate on
+legacy collections. Workspace public reads do not use the legacy public cache.
 
 ## Access classification
 
-The system has no ordinary-user account role. "Authenticated user" therefore
-does not exist as a separate implemented access class.
+Workspace owners are authenticated Admin accounts with the distinct
+`workspace-owner` role; they may manage only their own workspace data.
 
 | Class | Implemented meaning | Required middleware |
 | --- | --- | --- |
 | Public | Anonymous visitor or public portfolio/client | Usually none; some routes have endpoint limits |
-| Authenticated user | No implemented ordinary-user role | Not applicable |
-| Workspace owner | Active regular or super-admin operating this portfolio | Bearer JWT, `requirePasswordChange` on admin routers |
+| Authenticated user | Workspace-owner account provisioned by a superadmin; no public registration | Bearer JWT and active Workspace record |
+| Workspace owner | Own workspace content, settings, assets, GitHub link, resume versions, and publication controls | Bearer JWT, active Workspace, `requirePasswordChange`, `authorize('workspace-owner')` |
 | Super-admin | Admin role `superadmin` | Bearer JWT, password-change requirement, `authorize('superadmin')` |
 
-Workspace owner access is the same as implemented `Admin` access: both
-`admin` and `superadmin` may use ordinary `/api/admin/*` routes unless the
-route itself requires `superadmin`. The `/api/admin/admins` routes create or
-change admin accounts and are super-admin-only.
+Legacy `admin` and `superadmin` accounts retain their existing legacy route
+access. Workspace owners are explicitly denied `/api/admin/*`; they cannot
+read or mutate legacy owner data through authenticated admin routes.
 
 ### Existing endpoint access matrix
 
 | Endpoint group | Public | Workspace owner | Super-admin |
 | --- | --- | --- | --- |
 | `/api/health` | Read process/database health | — | — |
-| `/api/auth/*` | Login, refresh, logout, forgot/reset | `/me`, password change | — |
+| `/api/auth/*` | Login, refresh, logout, forgot/reset | `/me`, password change | Same |
 | `/api/admin/admins/*` | — | — | Create/change admin status |
-| `/api/profile`, `/api/settings/public`, `/api/translations/*`, `/api/skills`, `/api/projects/*`, `/api/github/*`, `/api/education`, `/api/certificates`, `/api/achievements`, `/api/career`, `/api/experience`, `/api/resume*`, `/api/blogs*` | Read public data only | Admin versions and writes | Admin write paths |
-| `/api/admin/profile`, `settings`, `translations`, `skills`, `projects`, `uploads`, `education`, `certificates`, `achievements`, `career`, `experience`, `resumes`, `blogs`, `ai/knowledge`, `content-versions`, `activity-logs` | — | CRUD and history | CRUD and history |
+| `POST /api/admin/workspaces` | — | — | Provision workspace-owner account |
+| `/api/workspace` | — | Read own workspace metadata, profile, settings, and manage own content/assets/resumes/GitHub link | — |
+| `GET /api/portfolios/:slug`, `POST /api/portfolios/:slug/contact` | Read or contact a published, discoverable tenant portfolio | — | — |
+| `/api/profile`, `/api/settings/public`, `/api/translations/*`, `/api/skills`, `/api/projects/*`, `/api/github/*`, `/api/education`, `/api/certificates`, `/api/achievements`, `/api/career`, `/api/experience`, `/api/resume*`, `/api/blogs*` | Read legacy public data | Same anonymous/public routes; not tenant-scoped | Same legacy public routes |
+| `/api/admin/profile`, `settings`, `translations`, `skills`, `projects`, `uploads`, `education`, `certificates`, `achievements`, `career`, `experience`, `resumes`, `blogs`, `ai/knowledge`, `content-versions`, `activity-logs` | — | Denied (`403`) | Legacy CRUD and history |
 | `/api/contact` | Submit limited contact | — | — |
-| `/api/admin/messages/*`, `/api/admin/notifications/*`, `/api/admin/analytics/*`, `/api/admin/ai/draft` | — | Read/write by the authenticated owner | Same as owner |
+| `/api/admin/messages/*`, `/api/admin/notifications/*`, `/api/admin/analytics/*`, `/api/admin/ai/draft` | — | Denied (`403`) | Legacy owner operations |
 | `GET /api/admin/ai/usage` | — | — | Read process-local reusable-AI quota usage |
 | `/api/analytics/track` | Write privacy-limited public event | — | — |
 | `/api/ai/*` public routes | Chat/explain/career guidance subject to settings and limits | — | — |
@@ -115,12 +151,9 @@ snapshot contains active admin IDs, request counts, remaining quota, and reset
 times only. It excludes IP addresses and account contact details, and is
 process-local and cleared on restart.
 
-Content reports and activity logs are scoped to this single portfolio. Report
-moderation is available to its authenticated admins and status changes are
-activity-logged. Existing analytics are owner-scoped, not platform-wide.
-
-There are no customer accounts or workspace-management model, so platform
-user/workspace suspension and platform-wide metrics are not implemented.
+Content reports and activity logs remain scoped to the legacy portfolio.
+Workspace provisioning is activity-logged. Workspace suspension management,
+membership, and platform-wide metrics are not implemented.
 Subscription oversight remains deferred with Phase 13; no subscription or
 billing behavior is added here. The existing public `/api/health` endpoint
 continues to report basic process uptime and database connection state; no
@@ -152,6 +185,228 @@ The frontend should not duplicate backend truth by making validation rules
 invent a server-only constraint. F-2/localization behavior may consume
 `localizedText[lang] || localizedText.en || ''`; this is a frontend fallback
 contract and does not change the API payload shape.
+
+## Workspace content contract
+
+All `/api/workspace/*` content routes require the workspace-owner bearer token,
+an active server-resolved Workspace, and a completed temporary-password
+change. Tenant IDs and owner IDs are never accepted as request selectors.
+Every owned read/write, including reorder, upload, download, and asset
+reference validation, filters by both authenticated `workspaceId` and
+`ownerUserId`. An ID owned by another workspace returns `404`.
+
+Each workspace collection is separate from the legacy model collection.
+Workspace project slugs and active-resume uniqueness are scoped to the
+workspace. The implementation does not read, write, migrate, or assign legacy
+portfolio records.
+
+Creation of projects, skills, education, experience, certificates,
+achievements, social accounts, and resume versions is private by default.
+Client-supplied tenant/owner identifiers are rejected. Visibility and
+publication attributes cannot be changed through ordinary update payloads:
+use the dedicated visibility/publication actions. Imported GitHub repositories
+are always created as hidden drafts.
+
+Example workspace project create:
+
+```http
+POST /api/workspace/content/projects
+Authorization: Bearer <access-token>
+Content-Type: application/json
+```
+
+```json
+{
+  "title": { "en": "Portfolio API" },
+  "shortDescription": { "en": "A multi-tenant portfolio API." },
+  "category": "backend",
+  "techStack": ["Node.js", "MongoDB"],
+  "status": "completed"
+}
+```
+
+The response is the standard success envelope with `data.item`; its server
+defaults are `isVisible: false`, `publicationStatus: "draft"`, and
+`publishedAt: null`. `isVisible` and `publicationStatus` in the create/update
+body are validation errors. The owner explicitly approves visibility and
+publication:
+
+```http
+PATCH /api/workspace/content/projects/PROJECT_ID/visibility
+{"isVisible": true}
+PATCH /api/workspace/content/projects/PROJECT_ID/publication
+{"publicationStatus": "published"}
+```
+
+The publication timestamp is set by the server, not trusted from a client.
+List endpoints return `{ "items": [...], "total": n }`; create/get/update
+return `{ "item": {...} }`; delete returns `{ "id": "...", "deleted": true }`.
+Reorder endpoints accept `{ "items": [{ "id": "...", "order": 0 }] }` and
+reject duplicate IDs or any ID not owned by the caller.
+
+`PUT /api/workspace/profile` requires `fullName`. It accepts the profile's
+headline/title, introduction, about/biography, career objective, professional
+interests, career goals, key strengths, location, email, optional phone,
+social links, and photo. The About fields (including `summary` and
+`careerObjective`) are public only when `aboutVisible=true`; `introduction`
+remains part of the visible profile. A newly created profile is forced to
+`isDiscoverable: false`; a later owner update can explicitly enable
+discoverability. Email is private unless `showEmail` is true; phone is included
+only when `showPhone` is true. Profile photos must reference a registered
+workspace image asset. Replacing a photo deletes the old file only when no
+other owned content references it. `DELETE /api/workspace/profile/photo`
+removes the photo while preserving the profile. Settings support theme, SEO,
+publishing, navigation, and contact configuration. The public portfolio emits
+only visible navigation items. Profiles and settings are singleton resources
+per workspace, so their GET operations return one object rather than a
+collection.
+
+Workspace provisioning assigns a unique `publicSlug` generated from the
+workspace owner's name. This public slug is the portfolio username. Owners may change it using
+`PUT /api/workspace/slug` with `{ "publicSlug": "my-portfolio" }`; the value
+must be 3-50 lowercase letters, numbers, or hyphens and must be unique.
+`GET /api/workspace` and `GET /api/workspace/dashboard` return the current slug.
+The frontend portfolio URL is `/portfolio/:slug`; its data API is
+`GET /api/portfolios/:slug`. Workspace IDs are not public lookup identifiers.
+
+The workspace dashboard at `GET /api/workspace/dashboard` is derived only from
+the authenticated workspace collections. It returns content and contact
+counts, project draft/published counts, profile completion fields and
+percentage, publication visibility, up to five recent projects/uploads, and
+recent content activity. Upload entries contain an authenticated download
+endpoint path, not a private Cloudinary URL. Dashboard activity is computed
+from the content documents' timestamps and does not read legacy activity logs.
+`GET /api/workspace/portfolio/preview` is an authenticated owner-only preview.
+It returns that workspace's private and draft content with short-lived
+authenticated asset URLs; it is not publicly cacheable and cannot select a
+different workspace.
+
+Example dashboard shape:
+
+```json
+{
+  "success": true,
+  "data": {
+    "workspace": {
+      "publicSlug": "my-portfolio",
+      "publicUrl": "https://portfolio.example/portfolio/my-portfolio",
+      "isPublished": true,
+      "profileVisible": true,
+      "discoveryEnabled": true
+    },
+    "profileCompletion": {
+      "completed": 5,
+      "total": 7,
+      "percentage": 71,
+      "fields": { "fullName": true, "professionalTitle": true }
+    },
+    "counts": { "projects": 2, "skills": 4, "contactSubmissions": 1 },
+    "contentStatus": { "projectDrafts": 1, "projectPublished": 1 },
+    "recentProjects": [],
+    "recentUploads": [],
+    "recentActivity": []
+  }
+}
+```
+
+`PUT /api/workspace/slug` accepts a single `publicSlug` field and returns
+`{ "publicSlug": "...", "publicUrl": "/portfolio/..." }`. A duplicate returns
+`409 SLUG_UNAVAILABLE`; publishing without a slug returns
+`400 PUBLIC_SLUG_REQUIRED`.
+
+The public contact request is:
+
+```http
+POST /api/portfolios/my-portfolio/contact
+Content-Type: application/json
+
+{
+  "name": "Portfolio Visitor",
+  "email": "visitor@example.com",
+  "subject": "Project inquiry",
+  "message": "I would like to discuss a project.",
+  "company": ""
+}
+```
+
+Success is HTTP 201 with `{ "success": true, "data": { "message":
+"Message sent successfully" } }`. Owner inbox listing accepts `page`, `limit`,
+`status`, and `search`; status is one of `new`, `read`, `replied`, or
+`archived`. `PATCH /api/workspace/contact-messages/:id/status` accepts
+`{ "status": "read" }`; `POST .../:id/reply` accepts
+`{ "body": "Plain-text reply" }`. A reply is sent by email before it is saved
+as replied. Cross-workspace message IDs return `404`.
+
+Skills additionally accept `yearsExperience` and `relatedProjectIds`. Related
+project IDs are checked against the authenticated workspace before saving and
+public responses omit IDs of non-public projects. Experience accepts localized
+`description` and `achievements`; education accepts `supportingDocuments`,
+which are private unless each document sets `isPublic: true`; achievements
+accept `verificationUrl`, `isFeatured`, and an optional PDF `proofDocument`,
+which remains private unless it sets `isPublic: true`. Projects accept an
+optional image `thumbnail`. Content fields remain private until their section
+visibility is explicitly enabled.
+
+Resume versions use `/api/workspace/resumes`. A version is created inactive
+and private. The `file` object must reference an asset from
+`POST /api/workspace/uploads`; activation is scoped to the caller's workspace,
+and only one version can be active per workspace. `PATCH
+/api/workspace/resumes/:id/visibility` accepts `{ "isPublic": true|false }`.
+The public portfolio includes only an active resume explicitly made public.
+Active resume versions cannot be deleted.
+
+Workspace asset upload accepts multipart field `file` only; server-side
+workspace folder selection is not client-controlled. JPEG, PNG, WebP, and PDF
+uploads must have matching MIME type, file signature, and filename extension;
+images are limited to 5 MiB and PDFs to 10 MiB. Assets use generated unique
+Cloudinary IDs, are registered under the authenticated workspace, and use
+authenticated Cloudinary delivery. New asset folder paths use a private random
+workspace key, not the public/internal workspace ID.
+Asset URLs are short-lived (five minutes) and are emitted only for content
+that passed owner/workspace reference checks. An unreferenced asset may be
+deleted; an asset still referenced by content returns `409 ASSET_IN_USE`.
+Missing private-delivery configuration returns
+`503 PRIVATE_ASSET_DELIVERY_UNAVAILABLE`; there is no public URL fallback.
+
+Workspace GitHub routes provide manual public-profile linking only:
+
+```json
+{ "username": "octocat" }
+```
+
+`PUT /api/workspace/github/connection` validates the public username against
+GitHub; `GET /api/workspace/github/repos` fetches public repositories for that
+workspace's username. `POST
+/api/workspace/github/repos/:name/import` creates a workspace project with
+`isVisible: false` and `publicationStatus: "draft"`. Import does not use or
+modify the legacy global GitHub connection, repository-selection settings, or
+cache. No OAuth, private repository access, GitHub write action, or
+background synchronization is claimed.
+
+`GET /api/portfolios/:slug` is the public tenant read. It returns 404
+unless the slug resolves to an active workspace with an active workspace-owner
+account, the workspace is published, and the profile is discoverable
+(and settings have not disabled discovery). It queries only tenant-scoped
+collections and returns visible education, experience, skills, certificates,
+achievements, publicly visible accounts, published/visible projects, and
+active/public resume versions. Draft/unpublished projects, private resumes,
+private/hidden/dashboard accounts, unassigned legacy records, private profile
+email, and unregistered assets are excluded. Email is returned only when
+`showEmail=true`; profile phone is returned only when `showPhone=true`.
+Education supporting documents require `isPublic=true`. Public payloads omit
+internal workspace/owner IDs and references to unpublished projects.
+
+`POST /api/portfolios/:slug/contact` accepts `{ name, email, subject, message,
+company? }` with plain-text validation and the existing five-per-hour
+per-IP contact limiter (in addition to the global limiter). A hidden `website`
+honeypot field is accepted; a non-empty value returns the generic success
+response without storing a message. The endpoint accepts submissions only for
+published and discoverable portfolios. It creates a separate
+`WorkspaceContactMessage` in the resolved workspace and never writes to the
+legacy global `Message` collection. Owners list, view, update status, reply to,
+or delete submissions only through `/api/workspace/contact-messages*`; message
+DTOs omit tenant identifiers. Reply email requires configured SMTP and reports
+delivery failures explicitly.
 
 ## Security and API documentation
 
@@ -243,6 +498,78 @@ Response:
 
 The refresh token is not returned in JSON. It is set in an HttpOnly cookie
 at the `/api/auth` path.
+
+### Provision a workspace owner
+
+Only a superadmin can create a workspace-owner account. The server generates
+the account ID, workspace ID, unique public slug, and temporary password;
+request-supplied tenant or owner selectors are rejected.
+
+```http
+POST /api/admin/workspaces
+Authorization: Bearer <superadmin-access-token>
+Content-Type: application/json
+
+{
+  "name": "New Portfolio Owner",
+  "email": "new-owner@example.com"
+}
+```
+
+The response contains the sanitized account, workspace metadata, and the
+temporary password once. The new owner must change that password through the
+existing `/api/auth/change-password` flow. No profile or portfolio records are
+created from legacy data.
+
+```json
+{
+  "success": true,
+  "data": {
+    "admin": {
+      "id": "507f1f77bcf86cd799439011",
+      "name": "New Portfolio Owner",
+      "email": "new-owner@example.com",
+      "role": "workspace-owner",
+      "isActive": true,
+      "mustChangePassword": true,
+      "lastLoginAt": null
+    },
+    "workspace": {
+      "id": "507f1f77bcf86cd799439011",
+      "publicSlug": "new-portfolio-owner",
+      "publicUrl": "/portfolio/new-portfolio-owner"
+    },
+    "temporaryPassword": "<one-time-generated-value>"
+  }
+}
+```
+
+### Read own workspace metadata
+
+```http
+GET /api/workspace
+Authorization: Bearer <workspace-owner-access-token>
+```
+
+Returns only the authenticated account's workspace ID, public slug, publish
+status and timestamps. `GET /api/workspace/:id` applies the same ownership check and
+returns `404 NOT_FOUND` when the ID is not the caller's workspace. These
+endpoints do not return profile or portfolio content; use the workspace
+profile, settings, and content routes documented above.
+
+```json
+{
+  "success": true,
+  "data": {
+    "workspace": {
+      "id": "507f1f77bcf86cd799439011",
+      "isActive": true,
+      "createdAt": "2026-12-07T00:00:00.000Z",
+      "updatedAt": "2026-12-07T00:00:00.000Z"
+    }
+  }
+}
+```
 
 ### Public profile
 
@@ -399,10 +726,12 @@ Successful response:
 `GET /api/health` returns HTTP 200 with `status`, process `uptime` in seconds,
 and database `state` and `connected` status in `data`.
 
-## Admin authentication
+## Authentication and workspace provisioning
 
 There is no public registration endpoint. The first superadmin is created only
-by `npm run seed:admin`; superadmins can create additional admin accounts.
+by `npm run seed:admin`. Superadmins can create legacy admins or provision
+workspace owners; workspace-owner accounts must change their temporary
+password before accessing workspace metadata.
 
 | Method | Path | Access |
 | --- | --- | --- |
@@ -415,6 +744,94 @@ by `npm run seed:admin`; superadmins can create additional admin accounts.
 | POST | `/api/auth/reset-password` | Public, reset token |
 | POST | `/api/admin/admins` | Superadmin |
 | PATCH | `/api/admin/admins/:id/status` | Superadmin |
+| POST | `/api/admin/workspaces` | Superadmin; provisions a workspace owner with a temporary password |
+| GET | `/api/workspace` | Workspace owner; returns own metadata |
+| GET | `/api/workspace/:id` | Workspace owner; own metadata only, cross-workspace IDs return `404` |
+| GET | `/api/workspace/profile` | Workspace owner; own profile, with workspace asset URLs signed |
+| GET | `/api/workspace/portfolio/preview` | Workspace owner; preview own profile/content, including drafts and private items |
+| PUT | `/api/workspace/profile` | Workspace owner; create/update own profile; new profiles start undiscoverable |
+| DELETE | `/api/workspace/profile` | Workspace owner; delete own profile only |
+| GET | `/api/workspace/settings` | Workspace owner; own settings |
+| PUT | `/api/workspace/settings` | Workspace owner; create/update own settings |
+| DELETE | `/api/workspace/settings` | Workspace owner; delete own settings only |
+| PATCH | `/api/workspace/publication` | Workspace owner; explicitly publish/unpublish own workspace |
+| GET | `/api/workspace/content/projects` | Workspace owner; own projects, optional `q`, category/status/visibility filters |
+| POST | `/api/workspace/content/projects` | Workspace owner; creates hidden draft; publication fields are rejected |
+| PUT | `/api/workspace/content/projects/reorder` | Workspace owner; reorder own projects only |
+| GET | `/api/workspace/content/projects/:id` | Workspace owner; own project only |
+| PATCH | `/api/workspace/content/projects/:id` | Workspace owner; update content; visibility/publication fields are rejected |
+| DELETE | `/api/workspace/content/projects/:id` | Workspace owner; delete own project only |
+| PATCH | `/api/workspace/content/projects/:id/visibility` | Workspace owner; explicit visibility action |
+| PATCH | `/api/workspace/content/projects/:id/publication` | Workspace owner; explicit `draft`/`published` action |
+| GET | `/api/workspace/content/skills` | Workspace owner; own skills |
+| POST | `/api/workspace/content/skills` | Workspace owner; creates hidden skill |
+| PUT | `/api/workspace/content/skills/reorder` | Workspace owner; reorder own skills only |
+| GET | `/api/workspace/content/skills/:id` | Workspace owner; own skill only |
+| PATCH | `/api/workspace/content/skills/:id` | Workspace owner; update content |
+| DELETE | `/api/workspace/content/skills/:id` | Workspace owner; delete own skill |
+| PATCH | `/api/workspace/content/skills/:id/visibility` | Workspace owner; explicit visibility action |
+| GET | `/api/workspace/content/education` | Workspace owner; own education |
+| POST | `/api/workspace/content/education` | Workspace owner; creates hidden entry |
+| PUT | `/api/workspace/content/education/reorder` | Workspace owner; reorder own entries only |
+| GET | `/api/workspace/content/education/:id` | Workspace owner; own entry only |
+| PATCH | `/api/workspace/content/education/:id` | Workspace owner; update content |
+| DELETE | `/api/workspace/content/education/:id` | Workspace owner; delete own entry |
+| PATCH | `/api/workspace/content/education/:id/visibility` | Workspace owner; explicit visibility action |
+| GET | `/api/workspace/content/experience` | Workspace owner; own experience |
+| POST | `/api/workspace/content/experience` | Workspace owner; creates hidden entry |
+| PUT | `/api/workspace/content/experience/reorder` | Workspace owner; reorder own entries only |
+| GET | `/api/workspace/content/experience/:id` | Workspace owner; own entry only |
+| PATCH | `/api/workspace/content/experience/:id` | Workspace owner; update content |
+| DELETE | `/api/workspace/content/experience/:id` | Workspace owner; delete own entry |
+| PATCH | `/api/workspace/content/experience/:id/visibility` | Workspace owner; explicit visibility action |
+| GET | `/api/workspace/content/certificates` | Workspace owner; own certificates |
+| POST | `/api/workspace/content/certificates` | Workspace owner; creates hidden certificate |
+| PUT | `/api/workspace/content/certificates/reorder` | Workspace owner; reorder own certificates only |
+| GET | `/api/workspace/content/certificates/:id` | Workspace owner; own certificate only |
+| PATCH | `/api/workspace/content/certificates/:id` | Workspace owner; update content |
+| DELETE | `/api/workspace/content/certificates/:id` | Workspace owner; delete own certificate |
+| PATCH | `/api/workspace/content/certificates/:id/visibility` | Workspace owner; explicit visibility action |
+| GET | `/api/workspace/content/achievements` | Workspace owner; own achievements |
+| POST | `/api/workspace/content/achievements` | Workspace owner; creates hidden achievement |
+| PUT | `/api/workspace/content/achievements/reorder` | Workspace owner; reorder own achievements only |
+| GET | `/api/workspace/content/achievements/:id` | Workspace owner; own achievement only |
+| PATCH | `/api/workspace/content/achievements/:id` | Workspace owner; update content |
+| DELETE | `/api/workspace/content/achievements/:id` | Workspace owner; delete own achievement |
+| PATCH | `/api/workspace/content/achievements/:id/visibility` | Workspace owner; explicit visibility action |
+| GET | `/api/workspace/content/social-accounts` | Workspace owner; own manual social account links |
+| POST | `/api/workspace/content/social-accounts` | Workspace owner; manual link, private by default |
+| PUT | `/api/workspace/content/social-accounts/reorder` | Workspace owner; reorder own accounts only |
+| GET | `/api/workspace/content/social-accounts/:id` | Workspace owner; own account only |
+| PATCH | `/api/workspace/content/social-accounts/:id` | Workspace owner; update account details |
+| DELETE | `/api/workspace/content/social-accounts/:id` | Workspace owner; remove own account |
+| PATCH | `/api/workspace/content/social-accounts/:id/visibility` | Workspace owner; explicit public/private/hidden/dashboard visibility |
+| GET | `/api/workspace/resumes` | Workspace owner; own resume versions |
+| POST | `/api/workspace/resumes` | Workspace owner; creates inactive, private resume version |
+| GET | `/api/workspace/resumes/:id` | Workspace owner; own resume only |
+| PATCH | `/api/workspace/resumes/:id` | Workspace owner; update own resume metadata/file reference |
+| DELETE | `/api/workspace/resumes/:id` | Workspace owner; inactive versions only |
+| PATCH | `/api/workspace/resumes/:id/activate` | Workspace owner; activates only within own workspace |
+| PATCH | `/api/workspace/resumes/:id/visibility` | Workspace owner; explicit public/private resume action |
+| GET | `/api/workspace/uploads` | Workspace owner; list own assets |
+| POST | `/api/workspace/uploads` | Workspace owner; multipart `file`; authenticated private delivery required |
+| GET | `/api/workspace/uploads/:id` | Workspace owner; own asset metadata only |
+| GET | `/api/workspace/uploads/:id/download` | Workspace owner; short-lived authenticated Cloudinary URL |
+| DELETE | `/api/workspace/uploads/:id` | Workspace owner; refuses assets referenced by owned content |
+| GET | `/api/workspace/github/connection` | Workspace owner; own manual GitHub link status |
+| PUT | `/api/workspace/github/connection` | Workspace owner; validate and link a public GitHub username |
+| DELETE | `/api/workspace/github/connection` | Workspace owner; disconnect own GitHub link |
+| GET | `/api/workspace/github/repos` | Workspace owner; public repos for own linked username |
+| POST | `/api/workspace/github/repos/:name/import` | Workspace owner; import as hidden draft; never auto-publishes |
+| DELETE | `/api/workspace/profile/photo` | Workspace owner; remove only own profile photo and safely delete it when unreferenced |
+| PUT | `/api/workspace/slug` | Workspace owner; set a unique public slug |
+| GET | `/api/workspace/dashboard` | Workspace owner; own counts, completion, recent content/uploads and public URL |
+| GET | `/api/workspace/contact-messages` | Workspace owner; list own contact submissions |
+| GET | `/api/workspace/contact-messages/:id` | Workspace owner; own submission only |
+| PATCH | `/api/workspace/contact-messages/:id/status` | Workspace owner; update own submission status |
+| POST | `/api/workspace/contact-messages/:id/reply` | Workspace owner; email reply to own submission |
+| DELETE | `/api/workspace/contact-messages/:id` | Workspace owner; delete own submission |
+| GET | `/api/portfolios/:slug` | Public; published workspace only, visible content only |
+| POST | `/api/portfolios/:slug/contact` | Public; rate-limited message to a published, discoverable portfolio |
 | GET | `/api/profile` | Public |
 | GET | `/api/skills` | Public; visible skills only |
 | GET | `/api/settings/public` | Public; safe fields only |
@@ -585,6 +1002,91 @@ Project repository/demo URLs must use `http` or `https`, must not contain
 credentials, and must not target localhost or private/reserved address ranges.
 Project cover/gallery assets must be images under `portfolio/projects/`,
 maximum 5 MB, with JPEG/PNG/WebP signatures and `jpg/png/webp` formats.
+
+### Manually linked accounts
+
+The connected-account API stores manually entered profile links only. It does
+not scrape platforms, verify that a URL belongs to the submitted username, or
+store OAuth credentials. GitHub's existing server-configured repository API
+and LinkedIn's reviewed manual-import workflow remain separate integrations.
+OAuth account linking and provider-backed statistics are not implemented.
+These records belong to the current single-owner portfolio deployment; this
+API does not create per-user accounts or workspace membership.
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | `/api/connected-accounts` | Public; approved accounts on a discoverable portfolio only |
+| GET | `/api/admin/connected-accounts` | Admin |
+| POST | `/api/admin/connected-accounts` | Admin; creates private by default |
+| GET | `/api/admin/connected-accounts/:id` | Admin |
+| PATCH | `/api/admin/connected-accounts/reorder` | Admin |
+| PATCH | `/api/admin/connected-accounts/:id/visibility` | Admin; explicit visibility approval |
+| PATCH | `/api/admin/connected-accounts/:id` | Admin |
+| DELETE | `/api/admin/connected-accounts/:id` | Admin |
+
+Supported `platform` values are `github`, `linkedin`, `instagram`,
+`facebook`, `x`, `youtube`, `behance`, `dribbble`, `medium`,
+`stack_overflow`, `leetcode`, `hackerrank`, `codechef`,
+`personal_website`, and `other`. `other` requires a `platformName`.
+Multiple accounts for a platform are allowed.
+
+Create and update requests accept `platform`, `platformName`, `username`,
+`profileUrl`, `profileImageUrl`, `visibility`, `isFeatured`, and `order`.
+`profileUrl` is required on create. URLs must be safe HTTP(S) URLs without
+credentials and may not target localhost or private IPv4 addresses.
+`visibility` is one of `public`, `private`, `hidden`, or `dashboard`; new
+accounts default to `private`. Only `public` accounts are returned by the
+public endpoint. The public route also enforces the profile's existing
+discoverability rule. Admin listing supports `q`, `platform`, and `visibility`;
+public listing supports `q`, `platform`, `page`, and `limit` (default 20,
+maximum 100), ordered featured-first then by `order`.
+
+The owner changes visibility explicitly, for example:
+
+```json
+{
+  "visibility": "public"
+}
+```
+
+Public responses use an allowlisted DTO and include `connectionMethod:
+"manual"`, `connectionStatus: "unverified"`, `lastSyncedAt: null`, and
+`statistics: null`. Null means provider synchronization and statistics are
+unavailable; it must not be displayed as zero. OAuth verification, refresh,
+and provider-derived metrics require a separately approved integration.
+
+Public list response:
+
+```json
+{
+  "success": true,
+  "data": {
+    "items": [{
+      "id": "65a000000000000000000001",
+      "platform": "github",
+      "platformName": "",
+      "username": "developer",
+      "profileUrl": "https://github.com/developer",
+      "profileImageUrl": "",
+      "connectionMethod": "manual",
+      "connectionStatus": "unverified",
+      "lastSyncedAt": null,
+      "statistics": null,
+      "isFeatured": false,
+      "order": 0
+    }],
+    "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+  }
+}
+```
+
+Admin create returns `201` with `{ "success": true, "data": { "item": ... } }`;
+admin list returns `200` with `data.items`; detail and update return
+`data.item`; reorder returns `data.items`; delete returns `data.id`.
+Malformed fields or URLs return `400 VALIDATION_ERROR`, unauthenticated admin
+requests return `401 UNAUTHORIZED`, missing IDs return `404 NOT_FOUND`, and
+global rate limiting returns `429 RATE_LIMITED`. Admin writes use the existing
+activity log and content-version snapshot behavior.
 
 GitHub responses have a 10-minute fresh TTL and a 30-day stale fallback,
 using Redis when configured or bounded process-local memory otherwise.
@@ -824,9 +1326,53 @@ roadmap durations are estimates.
 
 The operation endpoint wraps the existing Gemini provider and shared provider
 configuration. Supported `operation` values are:
-`about`, `project_description`, `readme`, `resume_review`, `career_roadmap`,
+`about`, `project_description`, `readme`, `resume_review`, `resume_generator`,
+`portfolio_improvements`, `learning_recommendations`, `career_roadmap`,
 `skill_gap`, `interview_prep`, `mock_interview`, `cover_letter`,
-`job_description`, `application_assistance`, and `linkedin_post`.
+`job_description`, `application_assistance`, `linkedin_post`,
+`digital_identity_review`, `linkedin_headline`,
+`personal_branding_strategy`, and `skill_highlights`.
+
+The three additional draft operations accept:
+
+- `resume_generator`: `input` requires `facts` (1-100 strings, each 1-500
+  characters), `targetRole` (1-200 characters), and `language` (`en`, `te`, or
+  `hi`). Optional `tone` is at most 100 characters and defaults to
+  `professional`.
+- `portfolio_improvements`: `input` requires `portfolioFacts` (1-100 strings,
+  each 1-500 characters), `goal` (1-500 characters), and `language` (`en`,
+  `te`, or `hi`).
+- `learning_recommendations`: `input` requires `goal` (1-500 characters),
+  `level` (1-80 characters), and `language` (`en`, `te`, or `hi`). Optional
+  `currentSkills` is limited to 100 strings of up to 100 characters, and
+  `hoursPerWeek` is an integer from 1 to 80, defaulting to 5.
+- `digital_identity_review`: requires `professionalFacts` (1-100 strings, each
+  1-500 characters), `connectedPlatforms` (up to 30 strings of up to 100
+  characters), `connectedPlatformsComplete` (boolean), `goal` (1-500
+  characters), and `language` (`en`, `te`, or `hi`). The model must not claim
+  that a platform is missing unless the submitted list is marked complete.
+- `linkedin_headline`: requires `facts` (1-50 strings, each 1-500 characters),
+  `targetRole` (1-200 characters), and `language` (`en`, `te`, or `hi`).
+  Optional `tone` is at most 100 characters and defaults to `professional`.
+- `personal_branding_strategy`: requires `facts` (1-100 strings, each 1-500
+  characters), `goal` (1-500 characters), `audience` (1-300 characters), and
+  `language` (`en`, `te`, or `hi`).
+- `skill_highlights`: requires `skills` (1-100 strings, each 1-100
+  characters), `targetRole` (1-200 characters), and `language` (`en`, `te`,
+  or `hi`). Suggestions may rank only the supplied skills.
+
+For example:
+
+```json
+{
+  "operation": "resume_generator",
+  "input": {
+    "facts": ["Built a Node.js API"],
+    "targetRole": "Backend Engineer",
+    "language": "en"
+  }
+}
+```
 
 Every response contains:
 
@@ -871,6 +1417,7 @@ provide durable/platform-wide usage analytics.
 | POST | `/api/analytics/track` | Public; 60 requests per minute per IP |
 | GET | `/api/admin/analytics/summary` | Admin; optional `from`, `to` |
 | GET | `/api/admin/analytics/timeseries` | Admin; optional `from`, `to`, `type`, `interval` |
+| GET | `/api/admin/dashboard/summary` | Admin |
 | GET | `/api/admin/content-versions` | Admin; required `model`, `docId` |
 | GET | `/api/admin/content-versions/compare` | Admin; required version IDs `a`, `b` |
 | GET | `/api/admin/content-versions/:id` | Admin; includes snapshot data |
@@ -891,6 +1438,55 @@ compare include them. Compare accepts versions of the same registered model
 and document. Restore snapshots the current document before applying prior
 data and never restores IDs, timestamps, or password-related fields.
 Unregistered models are rejected. Activity logs are paginated newest first.
+
+### Dashboard summary
+
+`GET /api/admin/dashboard/summary` requires an active admin bearer token and
+completed temporary-password change. It accepts no request body, query
+parameters, or workspace selector. The server derives the fixed
+`single-owner` context from the authenticated request; this endpoint does not
+provide multi-tenant isolation or accept a client-selected workspace.
+
+The response contains only current stored counts/statuses and a bounded
+activity allowlist. It does not calculate portfolio completion because no
+completion formula is defined. Project publication status is reported
+separately from visibility: a published project can be hidden from public
+routes. Analytics count actual `page_view` events over the latest 30 UTC
+calendar days, inclusive. Upcoming interviews are applications with status
+`interview` and an `interviewAt` timestamp at or after the request time.
+Missing records return `null` for the profile/active resume, empty activity,
+and zero counts.
+
+Example response:
+
+```json
+{
+  "success": true,
+  "data": {
+    "profile": null,
+    "profileCompletionPercent": null,
+    "projects": { "total": 0, "published": 0, "draft": 0, "visible": 0 },
+    "skills": { "total": 0 },
+    "github": {
+      "configured": false,
+      "status": "not_configured",
+      "lastSyncAt": null,
+      "rateLimitRemaining": null,
+      "rateLimitResetAt": null
+    },
+    "analytics": { "from": "2026-11-07", "to": "2026-12-06", "pageViews": 0 },
+    "recentActivity": [],
+    "notifications": { "unreadCount": 0 },
+    "career": { "jobApplications": 0, "upcomingInterviews": 0, "milestones": 0 },
+    "resume": { "totalVersions": 0, "activeVersion": null }
+  }
+}
+```
+
+Errors use the standard envelope: `401 UNAUTHORIZED`, `401 TOKEN_EXPIRED`,
+`403 MUST_CHANGE_PASSWORD`, and `500 INTERNAL_SERVER_ERROR`. Database/provider
+errors are surfaced through the standard error handler; the endpoint does not
+substitute sample values or silently turn failures into empty-state counts.
 
 ## Themes, publishing, SEO, and custom domains
 

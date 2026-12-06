@@ -7,6 +7,7 @@ const provider = require('../services/ai/provider');
 const portfolioContextService = require('../services/portfolioContextService');
 const analyticsService = require('../services/analyticsService');
 const { careerGuidanceResponse } = require('../validators/aiValidators');
+const { publishedProjectFilter } = require('../utils/publicContentFilters');
 
 const LANGUAGE_NAMES = {
   en: 'English',
@@ -167,7 +168,7 @@ async function explainProject(req, res) {
   await requirePublicAi();
   const project = await Project.findOne({
     slug: req.body.slug,
-    isVisible: true,
+    ...publishedProjectFilter(),
   }).lean();
   if (!project) {
     throw new ApiError(404, 'NOT_FOUND', 'Project not found');

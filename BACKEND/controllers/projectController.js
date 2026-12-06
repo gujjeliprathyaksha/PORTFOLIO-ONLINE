@@ -4,16 +4,7 @@ const { sendSuccess } = require('../utils/response');
 const { escapeRegex } = require('../utils/regex');
 const cacheService = require('../services/cacheService');
 const { publicListKey } = require('../utils/cacheKeys');
-
-function publishedFilter() {
-  return {
-    isVisible: true,
-    $or: [
-      { publicationStatus: 'published' },
-      { publicationStatus: { $exists: false } },
-    ],
-  };
-}
+const { publishedProjectFilter } = require('../utils/publicContentFilters');
 
 function serializePublicProject(item) {
   const data = item.toObject ? item.toObject({ versionKey: false }) : item;
@@ -92,7 +83,7 @@ async function listPublicProjects(req, res) {
   if (cached) return sendSuccess(res, cached);
 
   const { search, category, tech, featured, page, limit } = req.query;
-  const filter = publishedFilter();
+  const filter = publishedProjectFilter();
 
   if (category) filter.category = category;
   if (tech) filter.techStack = tech;
@@ -128,7 +119,10 @@ async function listPublicProjects(req, res) {
 }
 
 async function getPublicProject(req, res) {
-  const item = await Project.findOne({ slug: req.params.slug, ...publishedFilter() });
+  const item = await Project.findOne({
+    slug: req.params.slug,
+    ...publishedProjectFilter(),
+  });
   if (!item) {
     throw new ApiError(404, 'NOT_FOUND', 'Project not found');
   }

@@ -11,12 +11,12 @@ const LOCALIZED_FIELDS = [
   'caseStudy',
 ];
 
-async function uniqueSlug(title) {
+async function uniqueSlug(title, model = Project, scope = {}) {
   const base = slugify(title || '', { lower: true, strict: true, trim: true }) || 'project';
   let candidate = base;
   let suffix = 2;
 
-  while (await Project.exists({ slug: candidate })) {
+  while (await model.exists({ ...scope, slug: candidate })) {
     candidate = `${base}-${suffix}`;
     suffix += 1;
   }
@@ -24,7 +24,11 @@ async function uniqueSlug(title) {
   return candidate;
 }
 
-async function beforeSave(data, { operation }) {
+async function beforeSave(data, {
+  operation,
+  model = Project,
+  scope = {},
+} = {}) {
   const sanitized = { ...data };
 
   for (const field of ['githubUrl', 'liveUrl']) {
@@ -73,9 +77,15 @@ async function beforeSave(data, { operation }) {
       alt: sanitizeText(sanitized.architectureImage.alt || '', 300),
     };
   }
+  if (sanitized.thumbnail) {
+    sanitized.thumbnail = {
+      ...sanitized.thumbnail,
+      alt: sanitizeText(sanitized.thumbnail.alt || '', 300),
+    };
+  }
 
   if (operation === 'create') {
-    sanitized.slug = await uniqueSlug(sanitized.title.en);
+    sanitized.slug = await uniqueSlug(sanitized.title.en, model, scope);
   }
 
   return sanitized;
@@ -86,7 +96,7 @@ function documentAssets(document) {
   const plain = document.toObject
     ? document.toObject({ depopulate: true, flattenMaps: true })
     : document;
-  return [plain.architectureImage, ...(plain.screenshots || [])].filter(Boolean);
+  return [plain.architectureImage, plain.thumbnail, ...(plain.screenshots || [])].filter(Boolean);
 }
 
 async function afterSave(document, { previousDoc }) {

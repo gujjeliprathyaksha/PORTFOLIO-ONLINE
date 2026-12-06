@@ -7,6 +7,13 @@ const { sanitizeLocalizedText, sanitizeText } = require('../utils/sanitizeText')
 
 function sanitizeSettings(data) {
   const sanitized = { ...data };
+  if (sanitized.navigation) {
+    sanitized.navigation = sanitized.navigation.map((item) => ({
+      ...item,
+      key: sanitizeText(item.key, 50),
+      label: sanitizeText(item.label, 100),
+    }));
+  }
   if (sanitized.siteTitle) {
     sanitized.siteTitle = sanitizeLocalizedText(sanitized.siteTitle, 5000);
   }
