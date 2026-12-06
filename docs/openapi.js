@@ -1,0 +1,361 @@
+const endpoints = [
+  ['GET', '/health', 'Health and database status', 'Health', 'public'],
+  ['POST', '/auth/login', 'Log in an admin', 'Authentication', 'public'],
+  ['POST', '/auth/refresh', 'Rotate the refresh token', 'Authentication', 'cookie'],
+  ['POST', '/auth/logout', 'Log out and revoke the refresh token', 'Authentication', 'public'],
+  ['GET', '/auth/me', 'Get the authenticated admin', 'Authentication', 'bearer'],
+  ['PATCH', '/auth/change-password', 'Change the authenticated admin password', 'Authentication', 'bearer'],
+  ['POST', '/auth/forgot-password', 'Request a password reset', 'Authentication', 'public'],
+  ['POST', '/auth/reset-password', 'Reset a password with a reset token', 'Authentication', 'public'],
+  ['POST', '/admin/admins', 'Create an admin', 'Admin accounts', 'superadmin'],
+  ['PATCH', '/admin/admins/:id/status', 'Change admin account status', 'Admin accounts', 'superadmin'],
+  ['GET', '/profile', 'Get the public profile', 'Profile', 'public'],
+  ['GET', '/skills', 'List visible skills', 'Skills', 'public'],
+  ['GET', '/settings/public', 'Get safe public settings', 'Settings', 'public'],
+  ['GET', '/translations/:lang', 'Get translations for a language', 'Translations', 'public'],
+  ['GET', '/admin/profile', 'Get the admin profile', 'Profile', 'admin'],
+  ['PUT', '/admin/profile', 'Create or update the profile', 'Profile', 'admin'],
+  ['GET', '/admin/settings', 'Get admin settings', 'Settings', 'admin'],
+  ['PUT', '/admin/settings', 'Create or update settings', 'Settings', 'admin'],
+  ['GET', '/admin/skills', 'List all skills', 'Skills', 'admin'],
+  ['GET', '/admin/skills/:id', 'Get a skill', 'Skills', 'admin'],
+  ['POST', '/admin/skills', 'Create a skill', 'Skills', 'admin'],
+  ['PATCH', '/admin/skills/reorder', 'Reorder skills', 'Skills', 'admin'],
+  ['PATCH', '/admin/skills/:id/visibility', 'Change skill visibility', 'Skills', 'admin'],
+  ['PATCH', '/admin/skills/:id', 'Update a skill', 'Skills', 'admin'],
+  ['DELETE', '/admin/skills/:id', 'Delete a skill', 'Skills', 'admin'],
+  ['GET', '/admin/translations/:lang', 'Get admin translations', 'Translations', 'admin'],
+  ['PUT', '/admin/translations/:lang', 'Merge translation entries', 'Translations', 'admin'],
+  ['POST', '/admin/uploads', 'Upload an image or PDF', 'Uploads', 'admin', 'multipart'],
+  ['DELETE', '/admin/uploads', 'Delete an uploaded asset', 'Uploads', 'admin'],
+  ['GET', '/projects', 'List visible projects', 'Projects', 'public'],
+  ['GET', '/projects/:slug', 'Get a project by slug', 'Projects', 'public'],
+  ['GET', '/admin/projects', 'List all projects', 'Projects', 'admin'],
+  ['GET', '/admin/projects/:id', 'Get an admin project', 'Projects', 'admin'],
+  ['POST', '/admin/projects', 'Create a project', 'Projects', 'admin'],
+  ['PATCH', '/admin/projects/reorder', 'Reorder projects', 'Projects', 'admin'],
+  ['PATCH', '/admin/projects/:id/visibility', 'Change project visibility', 'Projects', 'admin'],
+  ['PATCH', '/admin/projects/:id', 'Update a project', 'Projects', 'admin'],
+  ['DELETE', '/admin/projects/:id', 'Delete a project', 'Projects', 'admin'],
+  ['GET', '/github/repos', 'List GitHub repositories', 'GitHub', 'public'],
+  ['GET', '/github/profile', 'Get the GitHub profile', 'GitHub', 'public'],
+  ['GET', '/education', 'List visible education entries', 'Education', 'public'],
+  ['GET', '/admin/education', 'List all education entries', 'Education', 'admin'],
+  ['GET', '/admin/education/:id', 'Get an education entry', 'Education', 'admin'],
+  ['POST', '/admin/education', 'Create an education entry', 'Education', 'admin'],
+  ['PATCH', '/admin/education/reorder', 'Reorder education entries', 'Education', 'admin'],
+  ['PATCH', '/admin/education/:id/visibility', 'Change education visibility', 'Education', 'admin'],
+  ['PATCH', '/admin/education/:id', 'Update an education entry', 'Education', 'admin'],
+  ['DELETE', '/admin/education/:id', 'Delete an education entry', 'Education', 'admin'],
+  ['GET', '/certificates', 'List visible certificates', 'Certificates', 'public'],
+  ['GET', '/admin/certificates', 'List all certificates', 'Certificates', 'admin'],
+  ['GET', '/admin/certificates/:id', 'Get a certificate', 'Certificates', 'admin'],
+  ['POST', '/admin/certificates', 'Create a certificate', 'Certificates', 'admin'],
+  ['PATCH', '/admin/certificates/reorder', 'Reorder certificates', 'Certificates', 'admin'],
+  ['PATCH', '/admin/certificates/:id/visibility', 'Change certificate visibility', 'Certificates', 'admin'],
+  ['PATCH', '/admin/certificates/:id', 'Update a certificate', 'Certificates', 'admin'],
+  ['DELETE', '/admin/certificates/:id', 'Delete a certificate', 'Certificates', 'admin'],
+  ['GET', '/achievements', 'List visible achievements', 'Achievements', 'public'],
+  ['GET', '/admin/achievements', 'List all achievements', 'Achievements', 'admin'],
+  ['GET', '/admin/achievements/:id', 'Get an achievement', 'Achievements', 'admin'],
+  ['POST', '/admin/achievements', 'Create an achievement', 'Achievements', 'admin'],
+  ['PATCH', '/admin/achievements/reorder', 'Reorder achievements', 'Achievements', 'admin'],
+  ['PATCH', '/admin/achievements/:id/visibility', 'Change achievement visibility', 'Achievements', 'admin'],
+  ['PATCH', '/admin/achievements/:id', 'Update an achievement', 'Achievements', 'admin'],
+  ['DELETE', '/admin/achievements/:id', 'Delete an achievement', 'Achievements', 'admin'],
+  ['GET', '/career', 'List visible career milestones', 'Career', 'public'],
+  ['GET', '/admin/career', 'List all career milestones', 'Career', 'admin'],
+  ['GET', '/admin/career/:id', 'Get a career milestone', 'Career', 'admin'],
+  ['POST', '/admin/career', 'Create a career milestone', 'Career', 'admin'],
+  ['PATCH', '/admin/career/reorder', 'Reorder career milestones', 'Career', 'admin'],
+  ['PATCH', '/admin/career/:id/visibility', 'Change career milestone visibility', 'Career', 'admin'],
+  ['PATCH', '/admin/career/:id', 'Update a career milestone', 'Career', 'admin'],
+  ['DELETE', '/admin/career/:id', 'Delete a career milestone', 'Career', 'admin'],
+  ['GET', '/experience', 'List visible experience', 'Experience', 'public'],
+  ['GET', '/admin/experience', 'List all experience', 'Experience', 'admin'],
+  ['GET', '/admin/experience/:id', 'Get an experience entry', 'Experience', 'admin'],
+  ['POST', '/admin/experience', 'Create an experience entry', 'Experience', 'admin'],
+  ['PATCH', '/admin/experience/reorder', 'Reorder experience entries', 'Experience', 'admin'],
+  ['PATCH', '/admin/experience/:id/visibility', 'Change experience visibility', 'Experience', 'admin'],
+  ['PATCH', '/admin/experience/:id', 'Update an experience entry', 'Experience', 'admin'],
+  ['DELETE', '/admin/experience/:id', 'Delete an experience entry', 'Experience', 'admin'],
+  ['GET', '/resume', 'Get the active resume', 'Resume', 'public'],
+  ['GET', '/resume/generate', 'Generate and download a PDF resume', 'Resume', 'public'],
+  ['GET', '/admin/resumes', 'List resume versions', 'Resume', 'admin'],
+  ['GET', '/admin/resumes/:id', 'Get a resume version', 'Resume', 'admin'],
+  ['POST', '/admin/resumes', 'Create a resume version', 'Resume', 'admin'],
+  ['PATCH', '/admin/resumes/:id/activate', 'Activate a resume version', 'Resume', 'admin'],
+  ['DELETE', '/admin/resumes/:id', 'Delete an inactive resume version', 'Resume', 'admin'],
+  ['GET', '/blogs', 'List published blog posts', 'Blog', 'public'],
+  ['GET', '/blogs/:slug', 'Get a blog post and related posts', 'Blog', 'public'],
+  ['GET', '/admin/blogs', 'List all blog posts', 'Blog', 'admin'],
+  ['GET', '/admin/blogs/:id', 'Get an admin blog post', 'Blog', 'admin'],
+  ['POST', '/admin/blogs', 'Create a blog post', 'Blog', 'admin'],
+  ['PATCH', '/admin/blogs/:id/status', 'Publish or unpublish a blog post', 'Blog', 'admin'],
+  ['PATCH', '/admin/blogs/:id', 'Update a blog post', 'Blog', 'admin'],
+  ['DELETE', '/admin/blogs/:id', 'Delete a blog post', 'Blog', 'admin'],
+  ['POST', '/contact', 'Submit a contact enquiry', 'Contact', 'public'],
+  ['GET', '/admin/messages', 'List contact messages', 'Messages', 'admin'],
+  ['GET', '/admin/messages/:id', 'Get a contact message', 'Messages', 'admin'],
+  ['PATCH', '/admin/messages/:id/status', 'Change message status', 'Messages', 'admin'],
+  ['POST', '/admin/messages/:id/reply', 'Reply to a contact message', 'Messages', 'admin'],
+  ['GET', '/admin/notifications', 'List notifications', 'Notifications', 'admin'],
+  ['GET', '/admin/notifications/unread-count', 'Get unread notification count', 'Notifications', 'admin'],
+  ['PATCH', '/admin/notifications/:id/read', 'Mark a notification as read', 'Notifications', 'admin'],
+  ['PATCH', '/admin/notifications/read-all', 'Mark all notifications as read', 'Notifications', 'admin'],
+  ['POST', '/ai/chat', 'Ask the portfolio assistant', 'AI', 'public'],
+  ['POST', '/ai/explain-project', 'Explain a project', 'AI', 'public'],
+  ['POST', '/ai/career-guidance', 'Get career guidance', 'AI', 'public'],
+  ['POST', '/admin/ai/draft', 'Draft content for admin review', 'AI', 'admin'],
+  ['GET', '/admin/ai/knowledge', 'List AI knowledge entries', 'AI', 'admin'],
+  ['GET', '/admin/ai/knowledge/:id', 'Get an AI knowledge entry', 'AI', 'admin'],
+  ['POST', '/admin/ai/knowledge', 'Create an AI knowledge entry', 'AI', 'admin'],
+  ['PATCH', '/admin/ai/knowledge/reorder', 'Reorder AI knowledge entries', 'AI', 'admin'],
+  ['PATCH', '/admin/ai/knowledge/:id/visibility', 'Change AI knowledge visibility', 'AI', 'admin'],
+  ['PATCH', '/admin/ai/knowledge/:id', 'Update an AI knowledge entry', 'AI', 'admin'],
+  ['DELETE', '/admin/ai/knowledge/:id', 'Delete an AI knowledge entry', 'AI', 'admin'],
+  ['POST', '/analytics/track', 'Record an analytics event', 'Analytics', 'public'],
+  ['GET', '/admin/analytics/summary', 'Get analytics totals and top content', 'Analytics', 'admin'],
+  ['GET', '/admin/analytics/timeseries', 'Get analytics time series', 'Analytics', 'admin'],
+  ['GET', '/admin/content-versions', 'List content versions', 'Content history', 'admin'],
+  ['GET', '/admin/content-versions/compare', 'Compare two content versions', 'Content history', 'admin'],
+  ['GET', '/admin/content-versions/:id', 'Get a content version', 'Content history', 'admin'],
+  ['POST', '/admin/content-versions/:id/restore', 'Restore a content version', 'Content history', 'admin'],
+  ['GET', '/admin/activity-logs', 'List activity logs', 'Activity logs', 'admin'],
+];
+
+const queryParameters = {
+  'GET /projects': ['search', 'category', 'tech', 'featured', 'page', 'limit'],
+  'GET /github/repos': ['includeForks'],
+  'GET /education': ['level'],
+  'GET /certificates': ['q', 'category'],
+  'GET /achievements': ['type'],
+  'GET /career': ['type'],
+  'GET /resume/generate': ['template'],
+  'GET /blogs': ['search', 'category', 'tag'],
+  'GET /admin/messages': ['type', 'status', 'search', 'page', 'limit'],
+  'GET /admin/notifications': ['isRead', 'page', 'limit'],
+  'GET /admin/analytics/summary': ['from', 'to'],
+  'GET /admin/analytics/timeseries': ['from', 'to', 'type', 'interval'],
+  'GET /admin/content-versions': ['model', 'docId'],
+  'GET /admin/content-versions/compare': ['a', 'b'],
+  'GET /admin/activity-logs': ['actor', 'action', 'from', 'to', 'page', 'limit'],
+};
+
+const createdResources = new Set([
+  'POST /admin/admins',
+  'POST /admin/uploads',
+  'POST /admin/skills',
+  'POST /admin/projects',
+  'POST /admin/education',
+  'POST /admin/certificates',
+  'POST /admin/achievements',
+  'POST /admin/career',
+  'POST /admin/experience',
+  'POST /admin/resumes',
+  'POST /admin/blogs',
+  'POST /contact',
+  'POST /admin/ai/knowledge',
+  'POST /analytics/track',
+]);
+
+const bodylessActions = new Set([
+  'PATCH /admin/resumes/:id/activate',
+  'PATCH /admin/notifications/:id/read',
+  'PATCH /admin/notifications/read-all',
+  'POST /admin/content-versions/:id/restore',
+]);
+
+function operationId(method, path) {
+  return `${method.toLowerCase()}_${path}`
+    .replace(/[{}:]/g, '')
+    .split('/')
+    .filter(Boolean)
+    .join('_')
+    .replace(/-/g, '_');
+}
+
+function buildOperation([method, path, summary, tag, access, bodyType]) {
+  const key = `${method} ${path}`;
+  const operation = {
+    operationId: operationId(method, path),
+    summary,
+    description: `Access: ${access}.`,
+    tags: [tag],
+    responses: {
+      200: {
+        description: 'Successful response',
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } },
+      },
+      400: {
+        description: 'Invalid request',
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+      },
+      401: {
+        description: 'Authentication required or invalid',
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+      },
+      404: {
+        description: 'Resource not found',
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+      },
+      429: {
+        description: 'Rate limit exceeded',
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+      },
+      500: {
+        description: 'Unexpected server error',
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+      },
+    },
+  };
+
+  if (['admin', 'superadmin', 'bearer'].includes(access)) {
+    operation.security = [{ bearerAuth: [] }];
+  } else if (access === 'cookie') {
+    operation.security = [{ refreshCookie: [] }];
+  }
+
+  const pathParameters = [...path.matchAll(/:([A-Za-z0-9_]+)/g)]
+    .map(([, name]) => ({
+      name,
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    }));
+  const queries = queryParameters[key] || [];
+  operation.parameters = [
+    ...pathParameters,
+    ...queries.map((name) => ({
+      name,
+      in: 'query',
+      required: ['model', 'docId', 'a', 'b'].includes(name),
+      schema: {
+        type: ['page', 'limit'].includes(name) ? 'integer' : 'string',
+      },
+    })),
+  ];
+  if (operation.parameters.length === 0) delete operation.parameters;
+
+  if (bodyType === 'multipart') {
+    operation.requestBody = {
+      required: true,
+      content: {
+        'multipart/form-data': {
+          schema: {
+            type: 'object',
+            required: ['file', 'folder'],
+            properties: {
+              file: { type: 'string', format: 'binary' },
+              folder: { type: 'string' },
+            },
+          },
+        },
+      },
+    };
+  } else if (
+    ['POST', 'PUT', 'PATCH'].includes(method)
+    && !bodylessActions.has(key)
+  ) {
+    operation.requestBody = {
+      required: !['POST /auth/logout', 'POST /auth/refresh'].includes(key),
+      description: 'JSON request fields are defined by the endpoint in the API contract.',
+      content: {
+        'application/json': {
+          schema: { type: 'object', additionalProperties: true },
+        },
+      },
+    };
+  } else if (key === 'DELETE /admin/uploads') {
+    operation.requestBody = {
+      required: true,
+      description: 'Asset identifiers returned by the upload endpoint.',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['publicId', 'resourceType'],
+            properties: {
+              publicId: { type: 'string' },
+              resourceType: { type: 'string', enum: ['image', 'raw', 'video'] },
+            },
+          },
+        },
+      },
+    };
+  }
+  if (createdResources.has(key)) {
+    operation.responses[201] = {
+      description: 'Resource created',
+      content: { 'application/json': { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } },
+    };
+  }
+  if (key === 'GET /resume/generate') {
+    operation.responses[200].content = {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    };
+  }
+
+  return operation;
+}
+
+const paths = {};
+for (const endpoint of endpoints) {
+  const [method, sourcePath] = endpoint;
+  const path = sourcePath.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+  paths[path] = paths[path] || {};
+  paths[path][method.toLowerCase()] = buildOperation(endpoint);
+}
+
+module.exports = {
+  openapi: '3.0.3',
+  info: {
+    title: 'Portfolio Online API',
+    version: '1.0.0',
+    description: 'REST API documented by docs/API_CONTRACT.md. Socket.IO admin events use the authenticated access token.',
+  },
+  servers: [{ url: '/api', description: 'API base path' }],
+  tags: [...new Set(endpoints.map((endpoint) => endpoint[3]))]
+    .map((name) => ({ name })),
+  components: {
+    schemas: {
+      SuccessEnvelope: {
+        type: 'object',
+        required: ['success', 'data'],
+        properties: {
+          success: { type: 'boolean', enum: [true] },
+          data: {},
+        },
+      },
+      ErrorEnvelope: {
+        type: 'object',
+        required: ['success', 'error'],
+        properties: {
+          success: { type: 'boolean', enum: [false] },
+          error: {
+            type: 'object',
+            required: ['code', 'message'],
+            properties: {
+              code: { type: 'string' },
+              message: { type: 'string' },
+              details: { type: 'array', items: { type: 'object' } },
+            },
+          },
+        },
+      },
+    },
+    securitySchemes: {
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+      },
+      refreshCookie: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'refreshToken',
+      },
+    },
+  },
+  paths,
+};

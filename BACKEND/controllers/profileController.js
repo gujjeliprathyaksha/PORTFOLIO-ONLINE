@@ -1,0 +1,105 @@
+const Profile = require('../models/Profile');
+const ApiError = require('../utils/ApiError');
+const { sendSuccess } = require('../utils/response');
+const activityService = require('../services/activityService');
+const versionService = require('../services/versionService');
+const assetService = require('../services/assetService');
+const cacheService = require('../services/cacheService');
+const { sanitizeLocalizedText, sanitizeText } = require('../utils/sanitizeText');
+
+const LOCALIZED_FIELDS = ['headline', 'introduction', 'careerObjective', 'summary'];
+
+function sanitizeProfile(data) {
+  const sanitized = { ...data };
+  for (const field of LOCALIZED_FIELDS) {
+    if (sanitized[field]) sanitized[field] = sanitizeLocalizedText(sanitized[field], 5000);
+  }
+  for (const [field, maximumLength] of [['fullName', 150], ['location', 200]]) {
+    if (sanitized[field] !== undefined) {
+      sanitized[field] = sanitizeText(sanitized[field], maximumLength);
+    }
+  }
+  if (sanitized.languagesKnown) {
+    sanitized.languagesKnown = sanitized.languagesKnown.map((value) => sanitizeText(value, 60));
+  }
+  if (sanitized.photo && sanitized.photo.alt) {
+    sanitized.photo = { ...sanitized.photo, alt: sanitizeText(sanitized.photo.alt, 300) };
+  }
+  if (sanitized.socialLinks) {
+    sanitized.socialLinks = sanitized.socialLinks.map((link) => ({
+      ...link,
+      label: link.label ? sanitizeText(link.label, 100) : link.label,
+    }));
+  }
+  return sanitized;
+}
+
+function serializeProfile(profile, isPublic = false) {
+  const data = profile.toObject({ versionKey: false });
+  delete data.singletonKey;
+  if (isPublic && !data.showPhone) {
+    delete data.phone;
+  }
+  return data;
+}
+
+async function getPublicProfile(_req, res) {
+  const profile = await Profile.findOne({ singletonKey: 'profile' });
+  if (!profile) {
+    throw new ApiError(404, 'NOT_FOUND', 'Profile has not been saved');
+  }
+
+  return sendSuccess(res, { profile: serializeProfile(profile, true) });
+}
+
+async function getAdminProfile(_req, res) {
+  const profile = await Profile.findOne({ singletonKey: 'profile' });
+  if (!profile) {
+    throw new ApiError(404, 'NOT_FOUND', 'Profile has not been saved');
+  }
+
+  return sendSuccess(res, { profile: serializeProfile(profile) });
+}
+
+async function putProfile(req, res) {
+  const previous = await Profile.findOne({ singletonKey: 'profile' });
+  const previousPhoto = previous ? previous.photo : null;
+  const data = sanitizeProfile(req.body);
+
+  await versionService.snapshot(
+    Profile.modelName,
+    previous,
+    req.admin._id,
+    req.get('x-change-note'),
+  );
+
+  let profile;
+  if (previous) {
+    previous.set(data);
+    profile = await previous.save();
+  } else {
+    profile = await Profile.create({ ...data, singletonKey: 'profile' });
+  }
+
+  await cacheService.invalidateContent(Profile.modelName);
+  await assetService.deleteReplacedAssets(previousPhoto, profile.photo);
+
+  await activityService.log({
+    actor: req.admin._id,
+    action: previous ? 'profile_updated' : 'profile_created',
+    entityType: 'profile',
+    entityId: profile._id,
+    meta: { fields: Object.keys(data) },
+    req,
+  });
+
+  return sendSuccess(res, { profile: serializeProfile(profile) });
+}
+
+module.exports = {
+  getAdminProfile,
+  getPublicProfile,
+  putProfile,
+  sanitizeProfile,
+  serializeProfile,
+};
