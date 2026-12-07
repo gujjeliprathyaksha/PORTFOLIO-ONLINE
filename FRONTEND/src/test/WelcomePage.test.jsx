@@ -1,35 +1,38 @@
-import { render, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { vi, describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import WelcomePage from '../pages/WelcomePage.jsx'
 
-vi.mock('../context/LanguageContext.jsx', () => ({
-  useLanguage: () => ({ lang: 'en', setLang: vi.fn(), l: (field) => field?.en || '' }),
-}))
-vi.mock('../context/ThemeContext.jsx', () => ({
-  useTheme: () => ({ theme: 'dark', setTheme: vi.fn() }),
-}))
-vi.mock('../context/SettingsContext.jsx', () => ({
-  useSettings: () => ({ settings: { siteTitle: 'Sample', features: { voice: true } } }),
-}))
-const speak = vi.hoisted(() => vi.fn())
-vi.mock('../hooks/useSpeech.js', () => ({
-  useSpeech: () => ({ supported: true, speaking: false, error: '', speak, mute: vi.fn() }),
-}))
-vi.mock('../services/profile.js', () => ({
-  getPublicProfile: () => Promise.resolve({
-    data: { fullName: 'Sample Developer', headline: { en: 'Sample headline' }, introduction: { en: 'Sample introduction' } },
-  }),
-}))
+function renderLandingPage() {
+  return render(<MemoryRouter><WelcomePage /></MemoryRouter>)
+}
 
 describe('WelcomePage', () => {
-  beforeEach(() => localStorage.setItem('pf_lang', 'en'))
+  it('presents the portfolio value proposition and links only to supported entry routes', () => {
+    renderLandingPage()
 
-  it('does not start speech without a visitor click', async () => {
-    const { queryByText } = render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><WelcomePage /></MemoryRouter>,
-    )
-    await waitFor(() => expect(queryByText('Welcome to My Portfolio')).not.toBeNull())
-    expect(speak).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: /make your work easy to explore/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /get started/i })).toHaveAttribute('href', '/admin/login')
+    expect(screen.getAllByRole('link', { name: /explore the portfolio/i }).every((link) => link.getAttribute('href') === '/portfolio')).toBe(true)
+    expect(screen.getByRole('link', { name: /explore career guidance/i })).toHaveAttribute('href', '/career-guidance')
+  })
+
+  it('explains unavailable directory and account features without inventing pricing', () => {
+    renderLandingPage()
+
+    expect(screen.getByText(/there is no public registration flow/i)).toBeInTheDocument()
+    expect(screen.getByText(/does not currently provide a developer directory/i)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /pricing/i })).not.toBeInTheDocument()
+  })
+
+  it('makes each landing feature card navigate to its supported page or portfolio section', () => {
+    renderLandingPage()
+
+    expect(screen.getByRole('link', { name: /a clear profile.*view profile/i })).toHaveAttribute('href', '/portfolio#about')
+    expect(screen.getByRole('link', { name: /projects with context.*browse projects/i })).toHaveAttribute('href', '/projects')
+    expect(screen.getByRole('link', { name: /resume options.*open resume/i })).toHaveAttribute('href', '/resume')
+    expect(screen.getByRole('link', { name: /writing and updates.*read articles/i })).toHaveAttribute('href', '/blog')
+    expect(screen.getByRole('link', { name: /a direct contact path.*contact/i })).toHaveAttribute('href', '/portfolio#contact')
+    expect(screen.getByRole('link', { name: /career details that matter.*explore experience/i })).toHaveAttribute('href', '/portfolio#experience')
   })
 })

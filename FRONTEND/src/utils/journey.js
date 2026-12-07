@@ -25,13 +25,11 @@ export function validateExperienceDates(startDate, endDate, isCurrent) {
   return ''
 }
 
-export function validateCareerMilestone(form) {
-  if (!form.title?.en?.trim()) return 'Title is required'
-  if (form.type === 'currently_learning' && (
-    form.progress === undefined ||
-    Number(form.progress) < 0 ||
-    Number(form.progress) > 100
-  )) return 'Progress must be between 0 and 100'
-  if (form.type === 'upcoming_goal' && !form.targetDate) return 'Target date is required'
-  return ''
+
+export function dateInputValue(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toISOString().slice(0, 10)
 }
+

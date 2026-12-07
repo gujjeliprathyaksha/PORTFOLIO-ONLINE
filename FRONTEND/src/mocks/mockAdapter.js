@@ -289,6 +289,14 @@ export async function mockAdapter(config) {
       project.isVisible = JSON.parse(config.data || '{}').isVisible
       payload = success(project, 'Sample project visibility updated')
     }
+  } else if (url === '/admin/projects/reorder' && method === 'patch') {
+    const { items } = JSON.parse(config.data || '{}')
+    items?.forEach((entry) => {
+      const project = mockState.projects.find((item) => item.id === entry.id)
+      if (project) project.order = entry.order
+    })
+    mockState.projects.sort((first, second) => (first.order || 0) - (second.order || 0))
+    payload = success(mockState.projects, 'Sample projects reordered')
   } else if (url === '/admin/education' && method === 'get') {
     payload = success(mockState.education, 'Sample education loaded')
   } else if (url === '/admin/education' && method === 'post') {
@@ -517,31 +525,11 @@ export async function mockAdapter(config) {
       reject(config, 403, error('This account is disabled', 'ACCOUNT_DISABLED'))
     } else if (body.email === 'locked@example.com') {
       reject(config, 423, error('This account is locked until 10:00 AM', 'ACCOUNT_LOCKED'))
-    } else if (body.email === 'forced@example.com' && body.password === 'Password123') {
-      payload = success({
-        accessToken: 'mock-forced-access-token',
-        admin: { id: 'sample-forced-admin', name: 'Sample Forced Admin', email: 'forced@example.com', role: 'admin', mustChangePassword: true },
-      }, 'Sample forced-password login confirmed')
-    } else if (body.email !== 'sample@example.com' || body.password !== 'Password123') {
-      reject(config, 401, error('Email or password is incorrect', 'INVALID_CREDENTIALS'))
     } else {
-    payload = success({
-      accessToken: 'mock-access-token',
-      admin: { id: 'sample-admin', name: 'Sample Developer', email: 'sample@example.com', role: 'superadmin', mustChangePassword: false },
-    }, 'Sample login confirmed')
+      reject(config, 401, error('Mock authentication has no configured administrator', 'INVALID_CREDENTIALS'))
     }
-  } else if (url === '/auth/refresh' && method === 'post') {
-    payload = success({ accessToken: 'mock-refreshed-access-token' }, 'Session refreshed')
-  } else if (url === '/auth/me') {
-    payload = success({ id: 'sample-admin', name: 'Sample Developer', email: 'sample@example.com', role: 'superadmin', mustChangePassword: false }, 'Sample session loaded')
-  } else if (url === '/auth/logout' && method === 'post') {
-    payload = success(null, 'Sample logout confirmed')
-  } else if (url === '/auth/forgot-password' && method === 'post') {
-    payload = success(null, 'If this email exists, a reset link was sent')
-  } else if (url === '/auth/reset-password' && method === 'post') {
-    payload = success(null, 'Password reset confirmed')
-  } else if (url === '/auth/change-password' && method === 'patch') {
-    payload = success(null, 'Password changed')
+  } else if (url.startsWith('/auth/')) {
+    reject(config, 503, error('Authentication requires the configured backend API', 'SERVER_ERROR'))
   } else if (url === '/admin/admins' && method === 'get') {
     payload = success(mockState.admins, 'Sample admin accounts loaded', {
       page: 1,

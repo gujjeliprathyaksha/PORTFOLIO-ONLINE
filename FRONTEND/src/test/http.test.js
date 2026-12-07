@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import axios from 'axios'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { http, unwrap } from '../services/http.js'
 import { configureAuthInterceptors, setAccessToken } from '../services/http.js'
 import { login } from '../services/auth.js'
 import { normaliseError } from '../services/http.js'
+import { mockAdapter } from '../mocks/mockAdapter.js'
 
 describe('shared HTTP mock service', () => {
+  beforeEach(() => {
+    http.defaults.adapter = mockAdapter
+  })
+
   it('returns the contract-shaped response for a public profile', async () => {
     const response = await http.get('/profile')
     const result = unwrap(response)
@@ -41,5 +47,73 @@ describe('admin authentication mock', () => {
 
     expect(results.every((result) => result.status === 'fulfilled')).toBe(true)
     expect(refreshCount).toBe(1)
+  })
+
+  it('uses the refresh cookie without bearer headers on cookie-only auth endpoints', async () => {
+    setAccessToken('memory-access-token')
+    const originalAdapter = http.defaults.adapter
+    const requests = []
+    http.defaults.adapter = async (config) => {
+      requests.push(config)
+      return {
+        data: { success: true, message: 'ok', data: null },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      }
+    }
+
+    try {
+      await http.post('/auth/refresh')
+      await http.post('/auth/logout')
+      await http.post('/auth/forgot-password', { email: 'admin@example.com' })
+      await http.get('/auth/me')
+    } finally {
+      http.defaults.adapter = originalAdapter
+    }
+
+    expect(http.defaults.withCredentials).toBe(true)
+    expect(requests.slice(0, 3).every((config) => !config.headers.Authorization)).toBe(true)
+    expect(requests[3].headers.Authorization).toBe('Bearer memory-access-token')
+  })
+
+  it('clears the in-memory token and notifies once on an unauthorized protected request', async () => {
+    setAccessToken('expired-access-token')
+    const onSessionExpired = vi.fn()
+    configureAuthInterceptors(async () => 'unused-token', onSessionExpired)
+    const originalAdapter = http.defaults.adapter
+    const authorizations = []
+    http.defaults.adapter = async (config) => {
+      authorizations.push(config.headers.Authorization)
+      if (config.url === '/admin/unauthorized-test') {
+        throw new axios.AxiosError('Please sign in', 'ERR_BAD_REQUEST', config, null, {
+          data: { success: false, code: 'UNAUTHENTICATED', message: 'Please sign in' },
+          status: 401,
+          statusText: 'Unauthorized',
+          headers: {},
+          config,
+        })
+      }
+      return {
+        data: { success: true, message: 'ok', data: null },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      }
+    }
+
+    try {
+      await expect(http.get('/admin/unauthorized-test')).rejects.toMatchObject({
+        response: { status: 401 },
+      })
+      await http.get('/admin/after-unauthorized')
+    } finally {
+      http.defaults.adapter = originalAdapter
+    }
+
+    expect(onSessionExpired).toHaveBeenCalledOnce()
+    expect(authorizations).toEqual(['Bearer expired-access-token', undefined])
   })
 })

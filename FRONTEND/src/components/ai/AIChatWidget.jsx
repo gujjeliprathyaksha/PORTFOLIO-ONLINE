@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Bot, Send, Trash2 } from 'lucide-react'
 import { chatWithAssistant } from '../../services/ai.js'
 import { normaliseError } from '../../services/http.js'
@@ -15,24 +15,33 @@ export default function AIChatWidget() {
   const [messages, setMessages] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [retryMessage, setRetryMessage] = useState('')
+  const sending = useRef(false)
 
   if (!settings?.features?.aiAssistant) return null
 
-  const send = async (text = message) => {
+  const send = async (text = message, retry = false) => {
     const clean = text.trim()
-    if (!clean || clean.length > 500) return
-    const nextHistory = [...messages, { role: 'user', content: clean }]
-    setMessages(nextHistory)
-    setMessage('')
+    if (!clean || clean.length > 500 || sending.current || (retry && clean !== retryMessage)) return
+    sending.current = true
+    const previousMessages = retry ? messages.slice(0, -1) : messages
+    const nextMessages = retry ? messages : [...messages, { role: 'user', content: clean }]
+    setMessages(nextMessages)
+    if (!retry) setMessage('')
     setLoading(true)
     setError('')
     try {
-      const history = trimChatHistory(nextHistory.slice(0, -1).map((item) => ({ role: item.role, content: item.content })), 8)
+      const history = trimChatHistory(previousMessages.map((item) => ({ role: item.role, content: item.content })), 8)
       const result = await chatWithAssistant({ message: clean, language: lang, history })
-      setMessages((current) => [...current, { role: 'assistant', content: result.data?.reply || result.data?.message || '' }])
+      const reply = result.data?.reply || result.data?.message
+      if (typeof reply !== 'string' || !reply.trim()) throw new Error('The assistant returned an empty response. Please retry.')
+      setMessages((current) => [...current, { role: 'assistant', content: reply }])
+      setRetryMessage('')
     } catch (requestError) {
       setError(mapAiError(normaliseError(requestError)))
+      setRetryMessage(clean)
     } finally {
+      sending.current = false
       setLoading(false)
     }
   }
@@ -51,14 +60,25 @@ export default function AIChatWidget() {
         {messages.length === 0 ? (
           <div className="mb-4 flex flex-wrap gap-2">{starters.map((starter) => <button key={starter} type="button" onClick={() => send(starter)} className="rounded-full border border-border px-3 py-2 text-xs">{starter}</button>)}</div>
         ) : null}
-        <div className="max-h-72 space-y-3 overflow-y-auto" aria-live="polite" aria-atomic="false">
+        <div className="max-h-72 space-y-3 overflow-y-auto" role="log" aria-label="Conversation" aria-busy={loading}>
           {messages.map((item, index) => <div key={index} className={`rounded-xl p-3 text-sm ${item.role === 'user' ? 'ml-10 bg-accent/15' : 'mr-10 border border-border'}`}>{item.content}</div>)}
           {loading ? <div role="status" className="mr-10 rounded-xl border border-border p-3 text-sm text-muted">Thinking...</div> : null}
         </div>
-        {error ? <p role="alert" className="mt-3 rounded-xl border border-red-500/20 p-3 text-sm text-red-500">{error}<button type="button" className="ml-2 underline" onClick={() => send(message || messages[messages.length - 1]?.content)}>Retry</button></p> : null}
+        {error ? <p role="alert" className="mt-3 rounded-xl border border-danger/20 p-3 text-sm text-danger">{error}{retryMessage ? <button type="button" className="ml-2 min-h-11 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" disabled={loading} onClick={() => send(retryMessage, true)}>Retry</button> : null}</p> : null}
         <div className="mt-4">
-          <Textarea label="Question" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} />
-          <div className="mt-2 flex items-center justify-between"><span className="text-xs text-muted">{message.length} / 500</span><div className="flex gap-2"><Button variant="ghost" aria-label="Clear conversation" onClick={() => { setMessages([]); setError('') }}><Trash2 size={16} /></Button><Button loading={loading} disabled={!message.trim()} onClick={() => send()}><Send size={16} />Send</Button></div></div>
+          <Textarea
+            label="Question"
+            value={message}
+            maxLength={500}
+            onChange={(event) => setMessage(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                void send()
+              }
+            }}
+          />
+          <div className="mt-2 flex items-center justify-between"><span className="text-xs text-muted">{message.length} / 500</span><div className="flex gap-2"><Button variant="ghost" aria-label="Clear conversation" disabled={loading} onClick={() => { setMessages([]); setError(''); setRetryMessage('') }}><Trash2 size={16} /></Button><Button loading={loading} disabled={!message.trim()} onClick={() => send()}><Send size={16} />Send</Button></div></div>
         </div>
       </Modal>
     </>
