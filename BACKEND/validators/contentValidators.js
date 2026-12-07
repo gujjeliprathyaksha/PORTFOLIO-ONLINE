@@ -21,6 +21,11 @@ const contentAssetFields = {
   width: Joi.number().integer().min(0),
   height: Joi.number().integer().min(0),
 };
+const workspaceSupportingDocument = Joi.object({
+  ...contentAssetFields,
+  resourceType: Joi.string().valid('image', 'raw').required(),
+  isPublic: Joi.boolean().default(false),
+}).required();
 
 const certificateImage = Joi.object({
   ...contentAssetFields,
@@ -270,6 +275,25 @@ const projectFields = {
     socialImageUrl: Joi.string().uri({ scheme: ['http', 'https'] }).allow(''),
   }).min(1),
 };
+
+const workspaceAssetPublicId = Joi.string()
+  .pattern(/^portfolio\/workspaces\/(?:[a-f0-9]{24}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/[A-Za-z0-9_./-]+$/i)
+  .max(250)
+  .required();
+const workspaceProjectAsset = safeProjectAsset.keys({
+  publicId: workspaceAssetPublicId,
+});
+const workspaceProjectFields = {
+  ...projectFields,
+  screenshots: Joi.array().items(workspaceProjectAsset).max(8),
+  architectureImage: workspaceProjectAsset.allow(null),
+  thumbnail: workspaceProjectAsset.keys({
+    resourceType: Joi.string().valid('image').required(),
+  }).allow(null),
+};
+const workspaceResumeFile = resumeFile.keys({
+  publicId: workspaceAssetPublicId,
+});
 
 const localizedText = Joi.object({
   en: Joi.string().max(5000),
@@ -913,6 +937,57 @@ const schemas = {
     params: Joi.object({ id: objectId.required() }),
     body: Joi.object({ isVisible: Joi.boolean().required() }),
   },
+  workspaceProjectCreate: {
+    body: Joi.object({
+      ...workspaceProjectFields,
+      title: workspaceProjectFields.title.required(),
+      category: workspaceProjectFields.category.required(),
+      status: workspaceProjectFields.status.required(),
+    }).min(1),
+  },
+  workspaceProjectUpdate: {
+    params: Joi.object({ id: objectId.required() }),
+    body: Joi.object(workspaceProjectFields).min(1),
+  },
+  workspaceResumeCreate: {
+    body: Joi.object({
+      title: Joi.string().trim().min(1).max(200).required(),
+      versionLabel: Joi.string().trim().min(1).max(100).required(),
+      file: workspaceResumeFile.required(),
+      notes: Joi.string().max(2000).allow(''),
+      locale: Joi.string().valid('en', 'te', 'hi').default('en'),
+      targetRole: Joi.string().trim().max(200).allow(''),
+      source: Joi.string().valid('uploaded', 'generated').default('uploaded'),
+      parseStatus: Joi.string().valid(
+        'not_requested',
+        'pending',
+        'completed',
+        'unsupported',
+        'failed',
+      ).default('not_requested'),
+      parsedText: Joi.forbidden(),
+    }),
+  },
+  workspaceResumeUpdate: {
+    params: Joi.object({ id: objectId.required() }),
+    body: Joi.object({
+      title: Joi.string().trim().min(1).max(200),
+      versionLabel: Joi.string().trim().min(1).max(100),
+      file: workspaceResumeFile,
+      notes: Joi.string().max(2000).allow(''),
+      locale: Joi.string().valid('en', 'te', 'hi'),
+      targetRole: Joi.string().trim().max(200).allow(''),
+      source: Joi.string().valid('uploaded', 'generated'),
+      parseStatus: Joi.string().valid(
+        'not_requested',
+        'pending',
+        'completed',
+        'unsupported',
+        'failed',
+      ),
+      parsedText: Joi.forbidden(),
+    }).min(1),
+  },
   reorder: {
     body: Joi.object({
       items: Joi.array().items(Joi.object({
@@ -944,4 +1019,91 @@ const schemas = {
   },
 };
 
-module.exports = { schemas };
+const workspaceSchemas = {
+  profile: {
+    body: schemas.profile.body.append({
+      photo: Joi.object({
+        ...contentAssetFields,
+        resourceType: Joi.string().valid('image').required(),
+      }).allow(null),
+      about: localizedText,
+      professionalInterests: Joi.array().items(Joi.string().trim().min(1).max(200)).max(50),
+      careerGoals: Joi.array().items(Joi.string().trim().min(1).max(200)).max(50),
+      keyStrengths: Joi.array().items(Joi.string().trim().min(1).max(200)).max(50),
+      showEmail: Joi.boolean(),
+      aboutVisible: Joi.boolean(),
+    }),
+  },
+  settings: {
+    body: schemas.settings.body.append({
+      navigation: Joi.array().items(Joi.object({
+        key: Joi.string().pattern(/^[a-z][a-z0-9-]*$/).max(50).required(),
+        label: Joi.string().trim().min(1).max(100).required(),
+        order: Joi.number().integer().min(0).required(),
+        isVisible: Joi.boolean().default(true),
+      }).required()).max(30),
+    }),
+  },
+  skillCreate: {
+    body: schemas.skillCreate.body.append({
+      yearsExperience: Joi.number().min(0).max(100).allow(null),
+      relatedProjectIds: Joi.array().items(objectId).max(100).default([]),
+    }),
+  },
+  skillUpdate: {
+    params: schemas.skillUpdate.params,
+    body: schemas.skillUpdate.body.append({
+      yearsExperience: Joi.number().min(0).max(100).allow(null),
+      relatedProjectIds: Joi.array().items(objectId).max(100),
+    }),
+  },
+  educationCreate: {
+    body: schemas.educationCreate.body.append({
+      supportingDocuments: Joi.array().items(workspaceSupportingDocument).max(10),
+    }),
+  },
+  educationUpdate: {
+    params: schemas.educationUpdate.params,
+    body: schemas.educationUpdate.body.append({
+      supportingDocuments: Joi.array().items(workspaceSupportingDocument).max(10),
+    }),
+  },
+  experienceCreate: {
+    body: schemas.experienceCreate.body.append({
+      description: localizedText,
+      achievements: Joi.array().items(localizedText).max(50),
+    }),
+  },
+  experienceUpdate: {
+    params: schemas.experienceUpdate.params,
+    body: schemas.experienceUpdate.body.append({
+      description: localizedText,
+      achievements: Joi.array().items(localizedText).max(50),
+    }),
+  },
+  achievementCreate: {
+    body: schemas.achievementCreate.body.append({
+      verificationUrl: Joi.string().uri({ scheme: ['http', 'https'] }).allow(''),
+      isFeatured: Joi.boolean(),
+      proofDocument: workspaceResumeFile.keys({
+        resourceType: Joi.string().valid('raw').required(),
+        format: Joi.string().trim().lowercase().valid('pdf').required(),
+        isPublic: Joi.boolean().default(false),
+      }).allow(null),
+    }),
+  },
+  achievementUpdate: {
+    params: schemas.achievementUpdate.params,
+    body: schemas.achievementUpdate.body.append({
+      verificationUrl: Joi.string().uri({ scheme: ['http', 'https'] }).allow(''),
+      isFeatured: Joi.boolean(),
+      proofDocument: workspaceResumeFile.keys({
+        resourceType: Joi.string().valid('raw').required(),
+        format: Joi.string().trim().lowercase().valid('pdf').required(),
+        isPublic: Joi.boolean(),
+      }).allow(null),
+    }),
+  },
+};
+
+module.exports = { safeHttpUrl, schemas, workspaceSchemas };

@@ -9,6 +9,7 @@ const { MongoMemoryReplSet } = require('mongodb-memory-server');
 const request = require('supertest');
 const app = require('../app');
 const Admin = require('../models/Admin');
+const Workspace = require('../models/Workspace');
 const RefreshToken = require('../models/RefreshToken');
 const ActivityLog = require('../models/ActivityLog');
 const env = require('../config/env');
@@ -55,6 +56,7 @@ beforeEach(async () => {
   forgotPasswordLimiter.resetKey('198.51.100.1');
   await Promise.all([
     Admin.deleteMany({}),
+    Workspace.deleteMany({}),
     RefreshToken.deleteMany({}),
     ActivityLog.deleteMany({}),
   ]);
@@ -94,6 +96,84 @@ describe('admin authentication', () => {
       .set(authHeader(loggedIn.body.data.accessToken));
     expect(blocked.status).toBe(403);
     expect(blocked.body.error.code).toBe('MUST_CHANGE_PASSWORD');
+  });
+
+  describe('workspace owner isolation', () => {
+    test('two provisioned owners can access only their own workspace metadata', async () => {
+      await createAdmin({ role: 'superadmin' });
+      const superadminLogin = await login();
+      const superadminToken = superadminLogin.body.data.accessToken;
+
+      async function provision(email, name) {
+        return request(app)
+          .post('/api/admin/workspaces')
+          .set(authHeader(superadminToken))
+          .send({ name, email });
+      }
+
+      const firstCreated = await provision('first@example.com', 'First Owner');
+      const secondCreated = await provision('second@example.com', 'Second Owner');
+      expect(firstCreated.status).toBe(201);
+      expect(secondCreated.status).toBe(201);
+      expect(firstCreated.body.data.admin.role).toBe('workspace-owner');
+      expect(firstCreated.body.data.admin.mustChangePassword).toBe(true);
+      expect(firstCreated.body.data.workspace.publicSlug).toMatch(/^[a-z0-9-]+$/);
+      expect(secondCreated.body.data.workspace.publicSlug)
+        .not.toBe(firstCreated.body.data.workspace.publicSlug);
+
+      async function activate(created, email) {
+        const loggedIn = await login(email, created.body.data.temporaryPassword);
+        expect(loggedIn.status).toBe(200);
+        const blocked = await request(app)
+          .get('/api/workspace')
+          .set(authHeader(loggedIn.body.data.accessToken));
+        expect(blocked.status).toBe(403);
+        expect(blocked.body.error.code).toBe('MUST_CHANGE_PASSWORD');
+
+        const changed = await request(app)
+          .patch('/api/auth/change-password')
+          .set(authHeader(loggedIn.body.data.accessToken))
+          .set('Cookie', `refreshToken=${readCookie(loggedIn)}`)
+          .send({
+            currentPassword: created.body.data.temporaryPassword,
+            newPassword: 'WorkspacePassword123',
+          });
+        expect(changed.status).toBe(200);
+        return loggedIn.body.data.accessToken;
+      }
+
+      const firstToken = await activate(firstCreated, 'first@example.com');
+      const secondToken = await activate(secondCreated, 'second@example.com');
+      const firstWorkspace = await request(app)
+        .get('/api/workspace')
+        .set(authHeader(firstToken));
+      const secondWorkspace = await request(app)
+        .get('/api/workspace')
+        .set(authHeader(secondToken));
+
+      expect(firstWorkspace.status).toBe(200);
+      expect(secondWorkspace.status).toBe(200);
+      expect(firstWorkspace.body.data.workspace.publicSlug)
+        .toBe(firstCreated.body.data.workspace.publicSlug);
+      expect(firstWorkspace.body.data.workspace.id)
+        .toBe(firstCreated.body.data.workspace.id);
+      expect(secondWorkspace.body.data.workspace.id)
+        .toBe(secondCreated.body.data.workspace.id);
+      expect(firstWorkspace.body.data.workspace.id)
+        .not.toBe(secondWorkspace.body.data.workspace.id);
+
+      const crossWorkspaceRead = await request(app)
+        .get(`/api/workspace/${secondWorkspace.body.data.workspace.id}`)
+        .set(authHeader(firstToken));
+      expect(crossWorkspaceRead.status).toBe(404);
+      expect(crossWorkspaceRead.body.error.code).toBe('NOT_FOUND');
+
+      const legacyAdminRead = await request(app)
+        .get('/api/admin/profile')
+        .set(authHeader(firstToken));
+      expect(legacyAdminRead.status).toBe(403);
+      expect(legacyAdminRead.body.error.code).toBe('FORBIDDEN');
+    });
   });
 
   test('login succeeds and never returns a password hash', async () => {

@@ -132,6 +132,20 @@ describe('authenticated admin sockets', () => {
     expect(disabledAdminError.message).toBe('UNAUTHENTICATED');
   });
 
+  test('does not join workspace owners to the legacy admin room', async () => {
+    const workspaceOwner = await Admin.create({
+      name: 'Workspace Owner',
+      email: 'workspace-owner@example.com',
+      passwordHash: await bcrypt.hash('ValidPassword123', 4),
+      role: 'workspace-owner',
+    });
+    const error = await waitForConnectionError({
+      token: tokenService.signAccessToken(workspaceOwner),
+    });
+    expect(error.message).toBe('UNAUTHENTICATED');
+    expect(await socketServer.in(ADMIN_ROOM).fetchSockets()).toHaveLength(0);
+  });
+
   test('rejects client-supplied workspace selectors', async () => {
     const error = await waitForConnectionError({
       token: accessToken,

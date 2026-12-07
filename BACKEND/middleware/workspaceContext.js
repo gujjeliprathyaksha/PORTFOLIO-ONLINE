@@ -51,11 +51,17 @@ function rejectClientWorkspaceSelectors(req, _res, next) {
   return next();
 }
 
-function setAuthenticatedWorkspaceContext(req, admin) {
+function setAuthenticatedWorkspaceContext(
+  req,
+  admin,
+  workspaceId = WORKSPACE_ID,
+  assetStorageKey = null,
+) {
   req.workspace = {
-    id: WORKSPACE_ID,
+    id: workspaceId,
     adminId: admin.id,
     role: admin.role,
+    assetStorageKey,
   };
   return req.workspace;
 }

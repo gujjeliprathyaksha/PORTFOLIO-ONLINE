@@ -110,6 +110,9 @@ describe('publishing SEO and themes', () => {
     });
 
     expect((await request(app).get('/api/projects/unpublished-project')).status).toBe(404);
+    const draftSearch = await request(app).get('/api/projects?search=Unpublished');
+    expect(draftSearch.status).toBe(200);
+    expect(draftSearch.body.data.items).toHaveLength(0);
     expect((await request(app).get('/api/blogs/scheduled-blog')).status).toBe(404);
     expect((await request(app).get('/api/services/hidden-service')).status).toBe(404);
 

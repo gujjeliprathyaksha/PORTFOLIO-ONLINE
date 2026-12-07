@@ -6,8 +6,9 @@ const versionService = require('../services/versionService');
 const assetService = require('../services/assetService');
 const cacheService = require('../services/cacheService');
 const { sanitizeLocalizedText, sanitizeText } = require('../utils/sanitizeText');
+const { discoverableProfileFilter } = require('../utils/publicContentFilters');
 
-const LOCALIZED_FIELDS = ['headline', 'introduction', 'careerObjective', 'summary'];
+const LOCALIZED_FIELDS = ['headline', 'introduction', 'careerObjective', 'summary', 'about'];
 
 function sanitizeProfile(data) {
   const sanitized = { ...data };
@@ -33,6 +34,11 @@ function sanitizeProfile(data) {
   }
   if (sanitized.languagesKnown) {
     sanitized.languagesKnown = sanitized.languagesKnown.map((value) => sanitizeText(value, 60));
+  }
+  for (const field of ['professionalInterests', 'careerGoals', 'keyStrengths']) {
+    if (sanitized[field]) {
+      sanitized[field] = sanitized[field].map((value) => sanitizeText(value, 200));
+    }
   }
   if (sanitized.photo && sanitized.photo.alt) {
     sanitized.photo = { ...sanitized.photo, alt: sanitizeText(sanitized.photo.alt, 300) };
@@ -76,13 +82,7 @@ function serializeProfile(profile, isPublic = false) {
 }
 
 async function getPublicProfile(_req, res) {
-  const profile = await Profile.findOne({
-    singletonKey: 'profile',
-    $or: [
-      { isDiscoverable: true },
-      { isDiscoverable: { $exists: false } },
-    ],
-  });
+  const profile = await Profile.findOne(discoverableProfileFilter());
   if (!profile) {
     throw new ApiError(404, 'NOT_FOUND', 'Profile has not been saved');
   }

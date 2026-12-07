@@ -14,6 +14,7 @@ const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const GithubConnection = require('../models/GithubConnection');
 const Project = require('../models/Project');
+const cacheService = require('../services/cacheService');
 
 let mongo;
 let authorization;
@@ -268,6 +269,7 @@ describe('GitHub integration', () => {
   });
 
   test('import creates a project once and workspace selectors are rejected', async () => {
+    await cacheService.del('public:list:Project:');
     global.fetch.mockResolvedValue({
       ok: true,
       headers: { get: () => null },
@@ -291,6 +293,45 @@ describe('GitHub integration', () => {
     expect(imported.body.data.item.githubUrl).toBe(
       'https://github.com/portfolio-user/portfolio',
     );
+    expect(imported.body.data.item).toMatchObject({
+      isVisible: false,
+      publicationStatus: 'draft',
+      publishedAt: null,
+    });
+
+    const hiddenFromPublicList = await request(app).get('/api/projects');
+    expect(hiddenFromPublicList.status).toBe(200);
+    expect(hiddenFromPublicList.body.data.items).toHaveLength(0);
+    const hiddenPublicDetail = await request(app).get(
+      `/api/projects/${imported.body.data.item.slug}`,
+    );
+    expect(hiddenPublicDetail.status).toBe(404);
+
+    const publicationPath = `/api/admin/projects/${imported.body.data.item._id}/publication`;
+    const unauthenticatedPublication = await request(app)
+      .patch(publicationPath)
+      .send({ publicationStatus: 'published' });
+    expect(unauthenticatedPublication.status).toBe(401);
+
+    const publishedButHidden = await request(app)
+      .patch(publicationPath)
+      .set('Authorization', authorization)
+      .send({ publicationStatus: 'published' });
+    expect(publishedButHidden.status).toBe(200);
+    expect(publishedButHidden.body.data.item.isVisible).toBe(false);
+    expect(publishedButHidden.body.data.item.publicationStatus).toBe('published');
+
+    const stillHiddenFromPublic = await request(app).get('/api/projects');
+    expect(stillHiddenFromPublic.body.data.items).toHaveLength(0);
+
+    const madeVisible = await request(app)
+      .patch(`/api/admin/projects/${imported.body.data.item._id}/visibility`)
+      .set('Authorization', authorization)
+      .send({ isVisible: true });
+    expect(madeVisible.status).toBe(200);
+    const publicAfterExplicitApproval = await request(app).get('/api/projects');
+    expect(publicAfterExplicitApproval.body.data.items.map((item) => item.slug))
+      .toContain(imported.body.data.item.slug);
 
     const duplicate = await request(app)
       .post('/api/admin/github/repos/portfolio/import')

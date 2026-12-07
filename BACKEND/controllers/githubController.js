@@ -82,7 +82,8 @@ async function importRepository(req, res) {
     status: 'completed',
     githubUrl: repository.url,
     isFeatured: false,
-    isVisible: true,
+    isVisible: false,
+    publicationStatus: 'draft',
   });
   await githubService.setSelectedRepositories([
     ...(await githubService.getConnectionStatus()).selectedRepositories,

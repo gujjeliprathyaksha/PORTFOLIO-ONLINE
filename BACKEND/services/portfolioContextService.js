@@ -9,9 +9,14 @@ const CareerMilestone = require('../models/CareerMilestone');
 const AIKnowledge = require('../models/AIKnowledge');
 const { sanitizeText } = require('../utils/sanitizeText');
 const cacheService = require('./cacheService');
+const {
+  discoverableProfileFilter,
+  publishedProjectFilter,
+} = require('../utils/publicContentFilters');
 
 const CACHE_DURATION_MS = 5 * 60 * 1000;
-const CACHE_KEY = 'ai:portfolio-context';
+const CACHE_KEY_PREFIX = 'ai:portfolio-context';
+const CACHE_KEY = `${CACHE_KEY_PREFIX}:v2`;
 let contextPromise = null;
 
 function plainValue(value) {
@@ -63,14 +68,16 @@ async function loadPortfolioContext() {
     career,
     knowledge,
   ] = await Promise.all([
-    Profile.findOne({ singletonKey: 'profile' })
-      .select('-phone')
+    Profile.findOne(discoverableProfileFilter())
+      .select(
+        'fullName headline introduction careerObjective summary location languagesKnown email socialLinks',
+      )
       .lean(),
     Skill.find({ isVisible: true })
       .select('name category level levelLabel status order')
       .sort({ order: 1, _id: 1 })
       .lean(),
-    Project.find({ isVisible: true })
+    Project.find(publishedProjectFilter())
       .select('title slug shortDescription category techStack status isFeatured startDate endDate order')
       .sort({ order: 1, _id: 1 })
       .lean(),
@@ -205,7 +212,7 @@ async function getPortfolioContext() {
 
 function clearCache() {
   contextPromise = null;
-  return cacheService.del(CACHE_KEY);
+  return cacheService.del(CACHE_KEY_PREFIX);
 }
 
 module.exports = {

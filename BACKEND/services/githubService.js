@@ -95,6 +95,45 @@ async function fetchGithub(path) {
   return { data: await response.json(), rateLimit };
 }
 
+async function getPublicRepositoriesForUsername(username) {
+  try {
+    const result = await fetchGithub(
+      `/users/${encodeURIComponent(username)}/repos?per_page=100&sort=updated`,
+    );
+    return result.data.map((repo) => ({
+      name: repo.name,
+      description: repo.description,
+      language: repo.language,
+      stars: repo.stargazers_count,
+      forks: repo.forks_count,
+      url: repo.html_url,
+      updatedAt: repo.updated_at,
+      topics: Array.isArray(repo.topics) ? repo.topics : [],
+      isFork: repo.fork,
+      defaultBranch: repo.default_branch || null,
+    }));
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(503, 'GITHUB_UNAVAILABLE', 'GitHub is temporarily unavailable');
+  }
+}
+
+async function getPublicProfileForUsername(username) {
+  try {
+    const result = await fetchGithub(`/users/${encodeURIComponent(username)}`);
+    return {
+      username: result.data.login,
+      avatarUrl: result.data.avatar_url,
+      publicRepos: result.data.public_repos,
+      followers: result.data.followers,
+      profileUrl: result.data.html_url,
+    };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(503, 'GITHUB_UNAVAILABLE', 'GitHub is temporarily unavailable');
+  }
+}
+
 async function getRepositories({ includeForks = false, page = 1, limit = 100, forceRefresh = false, adminView = false } = {}) {
   const username = await getGithubUsername();
   const cacheKey = `github:repos:${username}`;
@@ -289,6 +328,8 @@ module.exports = {
   configureConnection,
   getConnectionStatus,
   getProfile,
+  getPublicProfileForUsername,
+  getPublicRepositoriesForUsername,
   getReadmePreview,
   getRepositories,
   setSelectedRepositories,
